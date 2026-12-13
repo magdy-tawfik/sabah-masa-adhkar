@@ -19,6 +19,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,11 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -157,6 +158,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
 
 @Composable private fun Home(rows:List<Item>,highlight:Group?,prefs:()->Unit,history:()->Unit,open:(Group)->Unit) {
     val cs=MaterialTheme.colorScheme
+    val roomy=LocalConfiguration.current.screenHeightDp>=610 && LocalConfiguration.current.fontScale<=1.15f
     val date=LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE، d MMMM",arabic).withDecimalStyle(java.time.format.DecimalStyle.of(arabic)))
     Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=8.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -164,13 +166,13 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             TextButton(prefs,Modifier.testTag("settings")) { Text("الإعدادات") }
         }
         HorizontalDivider(color=cs.outline)
-        Text("أذكار الصباح والمساء",Modifier.padding(top=20.dp,bottom=9.dp),fontFamily=readingFont,fontSize=33.sp,lineHeight=47.sp,color=cs.onSurface)
-        Text("اختر وردك",Modifier.padding(bottom=12.dp),style=MaterialTheme.typography.bodyMedium,color=cs.onSurfaceVariant)
+        Text("أذكار الصباح والمساء",Modifier.padding(top=if(roomy) 32.dp else 20.dp,bottom=9.dp),fontFamily=readingFont,fontSize=33.sp,lineHeight=47.sp,color=cs.onSurface)
+        Text("اختر وردك",Modifier.padding(bottom=if(roomy) 18.dp else 12.dp),style=MaterialTheme.typography.bodyMedium,color=cs.onSurfaceVariant)
         Group.entries.forEach { group ->
             val list=rows.filter { it.dhikr.category==group.key }; val done=list.count { it.remaining==0 }
             val selected=highlight==group
             HorizontalDivider(color=cs.outlineVariant)
-            Row(Modifier.fillMaxWidth().heightIn(min=86.dp).clickable(role=Role.Button){open(group)}.testTag(group.key).padding(vertical=9.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min=if(roomy) 106.dp else 86.dp).clickable(role=Role.Button){open(group)}.testTag(group.key).padding(vertical=9.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(group.title,fontFamily=readingFont,fontSize=26.sp,lineHeight=37.sp,color=if(selected) cs.primary else cs.onSurface)
@@ -186,7 +188,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             }
         }
         HorizontalDivider(color=cs.outlineVariant)
-        TextButton(history,Modifier.testTag("history").padding(top=8.dp)){Text("أثر الأيام")}
+        TextButton(history,Modifier.testTag("history").padding(top=if(roomy) 18.dp else 8.dp)){Text("أثر الأيام")}
     }
 }
 
@@ -223,11 +225,16 @@ private fun activeWindow(now: ZonedDateTime): Group? {
         val done=list.count { it.remaining==0 }
         if(completed && !review) {
           CycleStillness(true) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(15.dp,Alignment.CenterVertically),horizontalAlignment=Alignment.CenterHorizontally){
-                Text("تقبَّل الله منك",fontFamily=readingFont,fontSize=32.sp,lineHeight=56.sp,textAlign=TextAlign.Center)
-                OliveProgress(done,list.size,Modifier.width(140.dp))
-                Button(home,Modifier.fillMaxWidth().testTag("home-return")) { Text("العودة إلى الرئيسية") }
-                TextButton({review=true},Modifier.testTag("review")) { Text("مراجعة الأذكار") }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(15.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                HorizontalDivider(color=cs.outlineVariant)
+                Spacer(Modifier.height(44.dp))
+                Text("تقبَّل الله منك",fontFamily=readingFont,fontSize=36.sp,lineHeight=56.sp,textAlign=TextAlign.Center)
+                OliveProgress(done,list.size,Modifier.width(156.dp))
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color=cs.outlineVariant)
+                TextButton(home,Modifier.fillMaxWidth().testTag("home-return"),shape=tagCorners) { Text("العودة إلى الرئيسية") }
+                HorizontalDivider(color=cs.outlineVariant)
+                TextButton({review=true},Modifier.fillMaxWidth().testTag("review"),shape=tagCorners) { Text("مراجعة الأذكار") }
             }
           }
         } else {
@@ -270,11 +277,13 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                 }
             }
           }
-          if(active>=0) Spacer(Modifier.align(Alignment.BottomCenter).zIndex(1f).fillMaxWidth().height(22.dp).background(Brush.verticalGradient(listOf(Color.Transparent,cs.background))))
           }
           list.getOrNull(active)?.let { running ->
             Surface(color=cs.background,shadowElevation=0.dp) {
-              Box(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=9.dp)) { OilCounter(running,{tapItem(running)}) }
+              Column(Modifier.fillMaxWidth().padding(horizontal=22.dp)) {
+                HorizontalDivider(color=cs.outlineVariant)
+                Box(Modifier.fillMaxWidth().padding(vertical=8.dp)) { OilCounter(running,{tapItem(running)}) }
+              }
             }
           }
         }
@@ -347,24 +356,24 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
         Header("الإعدادات",back)
         Column(Modifier.fillMaxSize().testTag("settings-scroll").verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
             SettingSection("القراءة") {
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                    Text("حجم خط الذكر",style=MaterialTheme.typography.bodyLarge)
-                    Text("${ar(kotlin.math.round(fontPreview*24).toInt())}",color=cs.primary)
-                }
-                Slider(fontPreview,{fontPreview=it},onValueChangeFinished={vm.font(fontPreview)},valueRange=(20f/24f)..(34f/24f), steps=13,
+                Text("حجم خط الذكر: ${ar(kotlin.math.round(fontPreview*24).toInt())}",Modifier.fillMaxWidth(),textAlign=TextAlign.Start,style=MaterialTheme.typography.bodyLarge)
+                Slider(fontPreview,{fontPreview=it},onValueChangeFinished={vm.font(fontPreview)},valueRange=(20f/24f)..(34f/24f),
                     colors=SliderDefaults.colors(thumbColor=cs.primary,activeTrackColor=cs.primary,inactiveTrackColor=cs.surfaceVariant,activeTickColor=cs.onPrimary,inactiveTickColor=cs.onSurfaceVariant),
                     modifier=Modifier.testTag("font-size").semantics{contentDescription="حجم خط الذكر"})
-                Surface(color=cs.surfaceVariant,shape=corners,modifier=Modifier.fillMaxWidth()) {
-                    Box(Modifier.padding(horizontal=12.dp,vertical=5.dp)) { ArabicDhikr("معاينة حجم خط الذكر",fontPreview) }
-                }
-                HorizontalDivider(Modifier.padding(vertical=6.dp),color=cs.outlineVariant)
+                HorizontalDivider(color=cs.outlineVariant)
+                ReadingParagraph("معاينة حجم خط الذكر",fontPreview,false,19)
+                HorizontalDivider(color=cs.outlineVariant)
                 ToggleRow("اهتزاز عند العدّ",settings.haptic,"haptics",vm::haptic)
             }
             SettingSection("المظهر") {
                 val options=listOf("system" to "حسب النظام","light" to "فاتح","dark" to "داكن")
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     options.forEach { (key,label) ->
-                        FilterChip(settings.theme==key,{vm.theme(key)},{Text(label,textAlign=TextAlign.Center)},modifier=Modifier.weight(1f).testTag("theme-$key"),shape=tagCorners,colors=FilterChipDefaults.filterChipColors(selectedContainerColor=cs.primaryContainer,selectedLabelColor=cs.onPrimaryContainer))
+                        val active=settings.theme==key
+                        Column(Modifier.weight(1f).heightIn(min=48.dp).selectable(active,role=Role.RadioButton,onClick={vm.theme(key)}).testTag("theme-$key"),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom) {
+                            Text(label,Modifier.padding(horizontal=2.dp,vertical=8.dp),textAlign=TextAlign.Center,color=if(active) cs.primary else cs.onSurfaceVariant,style=MaterialTheme.typography.labelLarge)
+                            HorizontalDivider(thickness=if(active) 2.dp else 1.dp,color=if(active) cs.primary else cs.outlineVariant)
+                        }
                     }
                 }
                 if(Build.VERSION.SDK_INT>=31) ToggleRow("ألوان خلفية الهاتف",settings.dynamicColor,"dynamic-color",vm::dynamicColor)
@@ -406,7 +415,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
     val cs=MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)) {
         HorizontalDivider(color=cs.outlineVariant)
-        Text(title,Modifier.padding(top=7.dp),fontFamily=readingFont,fontSize=23.sp,color=cs.primary)
+        Text(title,Modifier.fillMaxWidth().padding(top=7.dp),fontFamily=readingFont,fontSize=23.sp,color=cs.primary,textAlign=TextAlign.Start)
         body()
     }
 }

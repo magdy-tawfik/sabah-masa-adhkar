@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,7 +126,7 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
     val month=java.time.YearMonth.from(today).plusMonths(monthShift.toLong())
     val offset=(month.atDay(1).dayOfWeek.value+1)%7
     val weekdays=listOf("س","ح","ن","ث","ر","خ","ج")
-    Column(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(24.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(13.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             TextButton(back,Modifier.testTag("history-back")){Text("رجوع")}
             Text("أثر الأيام",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
@@ -144,10 +146,19 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
                         for(d in 0..6) {
                             val day=w*7+d-offset+1
                             val date=if(day in 1..month.lengthOfMonth()) month.atDay(day) else null
-                            Box(Modifier.weight(1f).height(24.dp),contentAlignment=Alignment.Center){
-                                if(date!=null && !date.isAfter(today)) {
-                                    val tint=done[date]?.let { cs.primary.copy(alpha=(.68f+it*.32f).coerceAtMost(1f)) } ?: cs.onSurfaceVariant.copy(alpha=.42f)
-                                    Canvas(Modifier.size(if(done.containsKey(date)) 8.dp else 5.dp).semantics { contentDescription="${ar(day)} ${date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM",locale))}" }){drawCircle(tint)}
+                            val recorded=date!=null && done.containsKey(date)
+                            val current=date==today
+                            val meaningful=if(date!=null) "${ar(day)} ${date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM",locale))}" else null
+                            Column(Modifier.weight(1f).heightIn(min=37.dp).then(if(meaningful==null) Modifier else Modifier.clearAndSetSemantics {
+                                contentDescription=meaningful
+                                if(current) stateDescription="اليوم"
+                                if(recorded) stateDescription=if(current) "اليوم، فيه قراءة" else "فيه قراءة"
+                            }),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                if(date!=null) {
+                                    val tint=if(recorded || current) cs.primary else cs.onSurfaceVariant
+                                    Text(ar(day),color=if(date.isAfter(today)) cs.onSurfaceVariant.copy(alpha=.72f) else tint,
+                                        style=MaterialTheme.typography.bodySmall,fontWeight=if(recorded||current) FontWeight.Bold else FontWeight.Normal)
+                                    if(recorded) Canvas(Modifier.size(6.dp)){drawCircle(cs.primary)} else Spacer(Modifier.height(6.dp))
                                 }
                             }
                         }
