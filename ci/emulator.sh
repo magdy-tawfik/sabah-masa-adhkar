@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -eu
+set -o pipefail
 PKG=com.magdytawfik.sabahmasa
 mkdir -p evidence
 adb shell settings put global window_animation_scale 0
@@ -12,7 +13,7 @@ adb shell am force-stop "$PKG"
 adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrumentation.txt
 for shot in 01-home 02-reading 03-complete 04-settings-dark; do
   adb exec-out run-as "$PKG" cat "files/$shot.png" > "evidence/$shot.png"
-  test -s "evidence/$shot.png" || rm "evidence/$shot.png"
+  file "evidence/$shot.png" | grep -q "PNG image" || rm "evidence/$shot.png"
 done
 adb logcat -d -s AndroidRuntime > evidence/runtime.txt
 grep -Eq 'OK \([0-9]+ test' evidence/instrumentation.txt

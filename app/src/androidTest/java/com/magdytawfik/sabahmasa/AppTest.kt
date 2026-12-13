@@ -16,11 +16,14 @@ import android.os.ParcelFileDescriptor
 class AppTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private fun q(tag: String) = ui.onNodeWithTag(tag)
-    private fun seen(tag: String) { ui.waitUntil(20000){ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()} }
-    private fun press(tag: String) { seen(tag); q(tag).performScrollToIfNeeded(tag); q(tag).performClick() }
-    private fun SemanticsNodeInteraction.performScrollToIfNeeded(tag: String) { if(tag.startsWith("count-")) performScrollTo() }
+    private fun seen(tag: String) {
+        try { ui.waitUntil(20000){ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()} }
+        catch(e: Throwable) { throw AssertionError("Missing node: $tag",e) }
+    }
+    private fun press(tag: String) { seen(tag); q(tag).performClick() }
     private fun shot(name: String) {
         ui.waitForIdle()
+        Thread.sleep(500) // Wait for the emulator compositor, not just Compose semantics.
         val inst=InstrumentationRegistry.getInstrumentation()
         val bmp=inst.uiAutomation.takeScreenshot()
         val path=java.io.File(inst.targetContext.filesDir,"$name.png")
@@ -29,13 +32,13 @@ class AppTest {
     }
     private fun shell(cmd: String) { ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)).use { it.readBytes() } }
     @Test fun fullDailyJourney() {
-        seen("morning"); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
+        seen("morning"); q("morning").assertIsDisplayed(); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
         assertTrue(q("dhikr-text").fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
-        press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
-        press("dhikr-text"); seen("dhikr-text"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
+        q("virtue").performScrollTo(); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
+        press("dhikr-text"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
         press("count-m3"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
         ui.activityRule.scenario.recreate(); seen("dhikr-text"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
-        press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("dhikr-text")
+        press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("count-m2")
         shell("cmd connectivity airplane-mode enable")
         val c=InstrumentationRegistry.getInstrumentation().targetContext
         val catalog=JSONArray(c.assets.open("adhkar.json").bufferedReader().use{it.readText()})
@@ -43,7 +46,9 @@ class AppTest {
             for (idx in 0 until catalog.length()) {
                 val d=catalog.getJSONObject(idx)
                 if (d.getString("category")!="morning") continue
-                repeat(d.getInt("repeat")) { press("count-${d.getString("id")}") }
+                val tag="count-${d.getString("id")}"
+                seen(tag)
+                repeat(d.getInt("repeat")) { q(tag).performClick() }
             }
             seen("home-return"); shot("03-complete"); press("review"); seen("session"); press("back")
             press("evening"); seen("dhikr-text"); press("back"); press("settings")

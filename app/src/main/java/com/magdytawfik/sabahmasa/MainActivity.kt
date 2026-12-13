@@ -203,6 +203,10 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     val active=list.indexOfFirst { it.remaining>0 }
     val completed=list.isNotEmpty()&&active<0
     val haptic=LocalHapticFeedback.current
+    val tapItem:(Item)->Unit = { item ->
+        if(settings.haptic) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        vm.tap(item)
+    }
     var review by rememberSaveable { mutableStateOf(false) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var manualOpen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -234,7 +238,8 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                 Button(home,Modifier.fillMaxWidth().testTag("home-return")) { Text("العودة إلى الرئيسية") }
                 TextButton({review=true},Modifier.testTag("review")) { Text("مراجعة الأذكار") }
             }
-        } else LazyColumn(state=state,contentPadding=PaddingValues(22.dp,10.dp,22.dp,30.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("session")) {
+        } else {
+          LazyColumn(state=state,contentPadding=PaddingValues(22.dp,10.dp,22.dp,14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.weight(1f).testTag("session")) {
             itemsIndexed(list,key={_,i-> i.dhikr.id }) { index,item ->
                 val current=index==active; val expanded=current||manualOpen==item.dhikr.id
                 val ready = item.remaining>0
@@ -246,14 +251,14 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                                 Text("الذكر ${ar(index+1)}",style=MaterialTheme.typography.labelLarge,color=cs.primary)
                                 if(!current) TextButton({ manualOpen=null },Modifier.testTag("fold")) { Text("طيّ") }
                             }
-                            val tap = { if(settings.haptic) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.tap(item); Unit }
+                            val tap = { tapItem(item) }
                             if(ready) Surface(onClick=tap,modifier=Modifier.fillMaxWidth().semantics { role=Role.Button; stateDescription="المتبقي ${ar(item.remaining)} من ${ar(item.dhikr.repeat)}" }.testTag("dhikr-text"),color=Color.Transparent) {
                                 ArabicDhikr(item.dhikr.text,settings.font)
                             } else ArabicDhikr(item.dhikr.text,settings.font)
                             if(item.dhikr.note.isNotEmpty()) Text(item.dhikr.note,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                             if(item.dhikr.virtue.isNotEmpty()) TextButton({virtueId=item.dhikr.id},Modifier.testTag("virtue")) { Text("الفضل") }
-                            if(ready) Button(tap,Modifier.fillMaxWidth().heightIn(min=52.dp).semantics { liveRegion=LiveRegionMode.Polite }.testTag("count-${item.dhikr.id}")) { Text("اضغط للعدّ   •   المتبقّي ${ar(item.remaining)}",textAlign=TextAlign.Center) }
-                            else Text("تمّ",style=MaterialTheme.typography.labelLarge,color=cs.primary)
+                            if(ready && !current) CountButton(item,tap)
+                            if(!ready) Text("تمّ",style=MaterialTheme.typography.labelLarge,color=cs.primary)
                         } else {
                             TextButton({manualOpen=item.dhikr.id},Modifier.fillMaxWidth().testTag("item-${item.dhikr.id}")) {
                                 Text(item.dhikr.text.take(56).let { if(it.length<item.dhikr.text.length) "$it…" else it },Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -263,6 +268,12 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                     }
                 }
             }
+          }
+          list.getOrNull(active)?.let { running ->
+            Surface(color=cs.background,shadowElevation=6.dp) {
+              Box(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=9.dp)) { CountButton(running){tapItem(running)} }
+            }
+          }
         }
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("إعادة ضبط ورد ${group.arabic}؟")},text={Text("سيبدأ هذا الورد من جديد اليوم فقط.")},confirmButton={TextButton({vm.reset(group); reset=false; review=false; manualOpen=null},Modifier.testTag("confirm-reset")){Text("إعادة الضبط")}},dismissButton={TextButton({reset=false},Modifier.testTag("cancel-reset")){Text("إلغاء")}})
@@ -273,6 +284,12 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             FilledTonalButton({virtueId=null},Modifier.fillMaxWidth().testTag("close-virtue")){Text("إغلاق")}
         }
     } }
+}
+
+@Composable private fun CountButton(item: Item, tap: () -> Unit) {
+    Button(tap,Modifier.fillMaxWidth().heightIn(min=52.dp).semantics { liveRegion=LiveRegionMode.Polite }.testTag("count-${item.dhikr.id}")) {
+        Text("اضغط للعدّ   •   المتبقّي ${ar(item.remaining)}",textAlign=TextAlign.Center)
+    }
 }
 
 @Composable private fun ArabicDhikr(text:String,scale:Float) {
