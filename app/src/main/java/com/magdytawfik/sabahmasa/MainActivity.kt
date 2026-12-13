@@ -164,7 +164,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
 }
 @Composable private fun Home(rows:List<Item>,highlight:Group?,prefs:()->Unit,history:()->Unit,open:(Group)->Unit) {
     val cs=MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(32.dp)) {
+    Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(32.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             Text("الوِرْدُ اليَوْمِيّ",style=MaterialTheme.typography.titleMedium,color=cs.primary)
             OutlinedButton(prefs,Modifier.testTag("settings")) { Text("الإعدادات") }

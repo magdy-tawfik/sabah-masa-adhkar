@@ -83,10 +83,11 @@ class AppTest {
                 }
             }
              press("review"); seen("session"); press("back")
-            press("evening"); seen("dhikr-text"); press("back"); press("settings")
+            q("home-scroll").performScrollToNode(hasTestTag("evening")); press("evening"); seen("count-e2"); shot("10-evening"); press("back"); q("home-scroll").performScrollToNode(hasTestTag("settings")); press("settings")
             press("theme-dark"); shot("04-settings-dark"); press("theme-light"); press("theme-system")
             q("font-size").performSemanticsAction(SemanticsActions.SetProgress){it(1.33f)}
-            press("dynamic-color"); press("dynamic-color")
+            q("settings-scroll").performScrollToNode(hasTestTag("dynamic-color")); press("dynamic-color"); press("dynamic-color")
+            q("settings-scroll").performScrollToNode(hasTestTag("haptics"))
             press("haptics"); press("haptics")
             val scroll=q("settings-scroll")
             scroll.performScrollToNode(hasTestTag("time-morning")); press("time-morning"); press("cancel-time")
@@ -94,7 +95,7 @@ class AppTest {
             scroll.performScrollToNode(hasTestTag("toggle-morning")); shell("pm grant com.magdytawfik.sabahmasa android.permission.POST_NOTIFICATIONS"); press("toggle-morning"); press("toggle-morning")
             scroll.performScrollToNode(hasTestTag("toggle-evening")); press("toggle-evening"); press("toggle-evening")
             press("back"); press("morning"); seen("home-return"); press("home-return")
-            press("history"); seen("history-calendar"); shot("09-history"); press("history-previous"); press("history-next"); press("history-back")
+            q("home-scroll").performScrollToNode(hasTestTag("history")); press("history"); seen("history-calendar"); shot("09-history"); press("history-previous"); press("history-next"); press("history-back")
         } finally { shell("cmd connectivity airplane-mode disable") }
     }
 }
