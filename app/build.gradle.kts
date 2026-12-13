@@ -6,6 +6,7 @@ android {
   compileSdk = 36
   defaultConfig {
     applicationId = "com.magdytawfik.sabahmasa"
+    resourceConfigurations += listOf("ar", "en")
     minSdk = 26
     targetSdk = 36
     versionCode = 1
