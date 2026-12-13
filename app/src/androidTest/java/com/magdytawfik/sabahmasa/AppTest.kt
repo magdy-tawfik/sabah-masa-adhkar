@@ -11,7 +11,6 @@ import org.json.JSONArray
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import android.os.ParcelFileDescriptor
-import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.runBlocking
 import dagger.hilt.android.EntryPointAccessors
 import android.app.NotificationManager
@@ -44,9 +43,8 @@ class AppTest {
         q("session").performScrollToNode(hasTestTag("virtue")); shot("05-verse-end"); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); ui.onNodeWithText("من قالها حين يصبح أُجير من الجن حتى يمسي.").assertExists(); shot("06-virtue"); press("close-virtue")
         press("count-m2"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
         press("count-m3"); remaining2()
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
-        val host=InstrumentationRegistry.getInstrumentation().targetContext
-        host.startActivity(android.content.Intent(host,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         remaining2(); shot("08-resumed")
         ui.activityRule.scenario.recreate(); seen("dhikr-text"); remaining2()
         press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("count-m2")
