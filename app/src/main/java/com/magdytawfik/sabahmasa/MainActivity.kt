@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -247,7 +248,8 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             }
           }
         } else {
-          LazyColumn(state=state,contentPadding=PaddingValues(20.dp,12.dp,20.dp,96.dp),verticalArrangement=Arrangement.spacedBy(16.dp),modifier=Modifier.weight(1f).testTag("session")) {
+          Box(Modifier.weight(1f).fillMaxWidth()) {
+          LazyColumn(state=state,contentPadding=PaddingValues(20.dp,12.dp,20.dp,123.dp),verticalArrangement=Arrangement.spacedBy(16.dp),modifier=Modifier.fillMaxSize().testTag("session")) {
             itemsIndexed(list,key={_,i-> i.dhikr.id }) { index,item ->
                 val current=index==active; val expanded=current||manualOpen==item.dhikr.id
                 val ready = item.remaining>0
@@ -277,6 +279,8 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                     }
                 }
             }
+          }
+          if(active>=0) Spacer(Modifier.align(Alignment.BottomCenter).zIndex(1f).fillMaxWidth().height(22.dp).background(Brush.verticalGradient(listOf(Color.Transparent,cs.background))))
           }
           list.getOrNull(active)?.let { running ->
             Surface(color=cs.background,shadowElevation=0.dp) {
@@ -308,7 +312,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
             if(intro.isNotEmpty()) ReadingParagraph(intro,scale,false,24)
             // Keep the original brackets in the reviewed source. Set each verse on its own
             // RTL block, so an opening bracket never floats beside the preceding invocation.
-            ReadingParagraph(match.groupValues[1].trim(),scale,true)
+            ReadingParagraph(match.groupValues[1].trim().replace(Regex("\\s*[۞*]\\s*"), "\n"),scale,true)
             start=match.range.last+1
         }
     }
