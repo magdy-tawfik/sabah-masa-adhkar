@@ -77,11 +77,11 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
         .semantics { liveRegion=LiveRegionMode.Polite; stateDescription="المتبقي ${ar(number)}" }.testTag("count-${item.dhikr.id}"),
         contentAlignment=Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val rad=34.dp.toPx()
+            val rad=39.dp.toPx()
             drawCircle(cs.outline.copy(alpha=.85f),rad,style=Stroke(1.dp.toPx()))
             if(progress.value < 1f) drawCircle(cs.primary.copy(alpha=(1f-progress.value)*.20f),rad*(.36f+progress.value*.74f))
         }
-        Text(ar(number),fontFamily=amiriBold,fontWeight=FontWeight.Bold,fontSize=56.sp,lineHeight=64.sp,color=cs.primary.copy(alpha=.70f))
+        Text(ar(number),fontFamily=amiriBold,fontWeight=FontWeight.Bold,fontSize=62.sp,lineHeight=70.sp,color=cs.primary.copy(alpha=.70f))
     }
 }
 

@@ -154,14 +154,6 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     }
 }
 
-@Composable private fun DaylightGlyph(morning:Boolean,tint:Color) {
-    Canvas(Modifier.size(24.dp)) {
-        val w=size.width; val h=size.height
-        val line=h*.72f; val head=if(morning) h*.18f else h*.4f
-        drawArc(tint,180f,180f,false,topLeft=Offset(w*.20f,head),size=androidx.compose.ui.geometry.Size(w*.60f,(line-head)*2),style=Stroke(1.dp.toPx()))
-        drawLine(tint,Offset(w*.08f,line),Offset(w*.92f,line),1.dp.toPx(),StrokeCap.Round)
-    }
-}
 @Composable private fun Home(rows:List<Item>,highlight:Group?,prefs:()->Unit,history:()->Unit,open:(Group)->Unit) {
     val cs=MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(32.dp)) {
@@ -188,7 +180,6 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                 border=androidx.compose.foundation.BorderStroke(1.dp,if(selected) cs.primary else cs.outlineVariant)) {
                 Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.size(42.dp).background(cs.surfaceContainerHigh,CircleShape),contentAlignment=Alignment.Center){ DaylightGlyph(group==Group.MORNING,cs.primary) }
                         Column(Modifier.weight(1f)) {
                             Text(group.title,style=MaterialTheme.typography.titleLarge)
                             Text(if(done==list.size&&list.isNotEmpty()) "اكتمل ورد اليوم" else if(selected) "الوقت المناسب الآن" else "${ar(list.size)} ذكرًا",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
@@ -234,10 +225,6 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     Column(Modifier.fillMaxSize()) {
         Header(group.title,back) { TextButton({reset=true},Modifier.testTag("reset")) { Text("إعادة الضبط") } }
         val done=list.count { it.remaining==0 }
-        Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-            Text("ورد اليوم",style=MaterialTheme.typography.labelLarge,color=cs.primary)
-            OliveProgress(done,list.size,Modifier.fillMaxWidth())
-        }
         if(completed && !review) {
           CycleStillness(true) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(15.dp,Alignment.CenterVertically),horizontalAlignment=Alignment.CenterHorizontally){
@@ -262,6 +249,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                                 if(current) Text("${ar(item.dhikr.repeat)} تكرار",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                                 if(!current) TextButton({ manualOpen=null },Modifier.testTag("fold")) { Text("طيّ") }
                             }
+                            if(current) OliveProgress(done,list.size,Modifier.fillMaxWidth())
                             val tap = { tapItem(item) }
                             if(ready) Surface(onClick=tap,modifier=Modifier.fillMaxWidth().semantics { role=Role.Button; stateDescription="المتبقي ${ar(item.remaining)}" }.testTag("dhikr-text"),color=Color.Transparent) {
                                 ArabicDhikr(item.dhikr.text,settings.font)
