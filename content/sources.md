@@ -8,3 +8,5 @@ Arabic text and stable item IDs are transcribed from the previously shipped morn
 - Previous upstream (see prior ATTRIBUTION): https://github.com/muslimpack/HisnElmoslem_App
 
 The chapter's opening praise is not treated as its own counted item. The evening fitrah wording is omitted because the data records a grading disagreement. The last salawat item is omitted pending clarity about the specific morning/evening virtue evidence. The general daily istighfar entry is not duplicated in either timed set because the chapter says 100 **per day**, not 100 per session. The 10-repeat tahlil uses the specific narration linked in its item (no merged promises from accounts for other repeat counts), and the morning 100-repeat tahlil is separate, with the correct 100-times hadith. The 100-repeat tasbih virtue follows Muslim 2692, not the different wording in the previous app. For entries where no distinct promised virtue was reviewed, the UI shows no claim.
+
+The Cairo period highlighting uses the open-source Adhan library (MIT): https://github.com/batoulapps/adhan-java. It is separate from the user's adjustable reminder clock.

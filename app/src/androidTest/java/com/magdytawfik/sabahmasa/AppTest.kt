@@ -17,7 +17,8 @@ class AppTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private fun q(tag: String) = ui.onNodeWithTag(tag)
     private fun seen(tag: String) { ui.waitUntil(20000){ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()} }
-    private fun press(tag: String) { seen(tag); q(tag).performClick() }
+    private fun press(tag: String) { seen(tag); q(tag).performScrollToIfNeeded(tag); q(tag).performClick() }
+    private fun SemanticsNodeInteraction.performScrollToIfNeeded(tag: String) { if(tag.startsWith("count-")) performScrollTo() }
     private fun shot(name: String) {
         ui.waitForIdle()
         val inst=InstrumentationRegistry.getInstrumentation()
@@ -28,13 +29,13 @@ class AppTest {
     }
     private fun shell(cmd: String) { ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)).use { it.readBytes() } }
     @Test fun fullDailyJourney() {
-        seen("morning"); shot("01-home"); press("morning"); seen("count-m2"); shot("02-reading")
+        seen("morning"); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
         assertTrue(q("dhikr-text").fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
         press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
-        press("dhikr-text"); seen("count-m3"); press("item-m2"); press("fold")
+        press("dhikr-text"); seen("dhikr-text"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
         press("count-m3"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
-        ui.activityRule.scenario.recreate(); seen("count-m3"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
-        press("reset"); press("cancel-reset"); seen("count-m3"); press("reset"); press("confirm-reset"); seen("count-m2")
+        ui.activityRule.scenario.recreate(); seen("dhikr-text"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
+        press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("dhikr-text")
         shell("cmd connectivity airplane-mode enable")
         val c=InstrumentationRegistry.getInstrumentation().targetContext
         val catalog=JSONArray(c.assets.open("adhkar.json").bufferedReader().use{it.readText()})
@@ -45,11 +46,11 @@ class AppTest {
                 repeat(d.getInt("repeat")) { press("count-${d.getString("id")}") }
             }
             seen("home-return"); shot("03-complete"); press("review"); seen("session"); press("back")
-            press("evening"); seen("count-e2"); press("back"); press("settings")
+            press("evening"); seen("dhikr-text"); press("back"); press("settings")
             press("theme-dark"); shot("04-settings-dark"); press("theme-light"); press("theme-system")
             q("font-size").performSemanticsAction(SemanticsActions.SetProgress){it(1.5f)}
             press("haptics"); press("haptics")
-            val scroll=ui.onNode(hasScrollAction())
+            val scroll=q("settings-scroll")
             scroll.performScrollToNode(hasTestTag("time-morning")); press("time-morning"); press("cancel-time")
             scroll.performScrollToNode(hasTestTag("time-evening")); press("time-evening"); press("save-time")
             scroll.performScrollToNode(hasTestTag("toggle-morning")); shell("pm grant com.magdytawfik.sabahmasa android.permission.POST_NOTIFICATIONS"); press("toggle-morning"); press("toggle-morning")

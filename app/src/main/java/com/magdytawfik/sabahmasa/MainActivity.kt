@@ -267,7 +267,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("إعادة ضبط ورد ${group.arabic}؟")},text={Text("سيبدأ هذا الورد من جديد اليوم فقط.")},confirmButton={TextButton({vm.reset(group); reset=false; review=false; manualOpen=null},Modifier.testTag("confirm-reset")){Text("إعادة الضبط")}},dismissButton={TextButton({reset=false},Modifier.testTag("cancel-reset")){Text("إلغاء")}})
     list.firstOrNull { it.dhikr.id==virtueId }?.let { item -> ModalBottomSheet(onDismissRequest={virtueId=null}) {
-        Column(Modifier.fillMaxWidth().padding(horizontal=24.dp).padding(bottom=28.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=28.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text("الفضل",style=MaterialTheme.typography.titleLarge)
             Text(item.dhikr.virtue,style=MaterialTheme.typography.bodyLarge)
             FilledTonalButton({virtueId=null},Modifier.fillMaxWidth().testTag("close-virtue")){Text("إغلاق")}
@@ -298,7 +298,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     }
     Column(Modifier.fillMaxSize()) {
         Header("الإعدادات",back)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
+        Column(Modifier.fillMaxSize().testTag("settings-scroll").verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(15.dp)) {
             SettingSection("القراءة") {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                     Text("حجم خط الذكر",style=MaterialTheme.typography.bodyLarge)
