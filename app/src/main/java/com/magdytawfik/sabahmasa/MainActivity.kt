@@ -178,7 +178,11 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                     else if(selected) Text("الوقت المناسب الآن",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                     else Text("${ar(list.size)} ذكرًا",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                 }
-                Text("‹",fontSize=28.sp,color=cs.primary)
+                Canvas(Modifier.size(15.dp)) {
+                    val left=Offset(size.width*.34f,size.height*.5f)
+                    drawLine(cs.primary,Offset(size.width*.67f,size.height*.22f),left,2.dp.toPx(),StrokeCap.Round)
+                    drawLine(cs.primary,left,Offset(size.width*.67f,size.height*.78f),2.dp.toPx(),StrokeCap.Round)
+                }
             }
         }
         HorizontalDivider(color=cs.outlineVariant)
