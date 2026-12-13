@@ -16,7 +16,23 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: '"$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
-      - run: ./gradlew testDebugUnitTest assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Compile and sign APK (no publication)
+        env:
+          KEYSTORE_DATA: ${{ secrets.SABAH_KEYSTORE_B64 }}
+          SABAH_KEYSTORE_PASSWORD: ${{ secrets.SABAH_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_DATA" ]; then
+            umask 077
+            export SABAH_KEYSTORE="$RUNNER_TEMP/sabah.p12"
+            trap 'rm -f "$SABAH_KEYSTORE"' EXIT
+            printf '%s' "$KEYSTORE_DATA" | base64 --decode > "$SABAH_KEYSTORE"
+          fi
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 40
