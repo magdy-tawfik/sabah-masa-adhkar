@@ -158,7 +158,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
 
 @Composable private fun Home(rows:List<Item>,highlight:Group?,prefs:()->Unit,history:()->Unit,open:(Group)->Unit) {
     val cs=MaterialTheme.colorScheme
-    val roomy=LocalConfiguration.current.screenHeightDp>=610 && LocalConfiguration.current.fontScale<=1.15f
+    val roomy=LocalConfiguration.current.screenHeightDp>=540 && LocalConfiguration.current.fontScale<=1.15f
     val date=LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE، d MMMM",arabic).withDecimalStyle(java.time.format.DecimalStyle.of(arabic)))
     Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=8.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
