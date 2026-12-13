@@ -69,8 +69,8 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val light = lightColorScheme(primary=Color(0xFF4E6B3A),onPrimary=Color.White,primaryContainer=Color(0xFFDEECCC),onPrimaryContainer=Color(0xFF21351A),background=Color(0xFFF8F7EF),onBackground=Color(0xFF22271D),surface=Color(0xFFFFFEF6),onSurface=Color(0xFF22271D),surfaceVariant=Color(0xFFEAEDDF),onSurfaceVariant=Color(0xFF515A48),outline=Color(0xFF707A66),outlineVariant=Color(0xFFDBE1D1))
-private val dark = darkColorScheme(primary=Color(0xFFB8D49D),onPrimary=Color(0xFF243A19),primaryContainer=Color(0xFF374C29),onPrimaryContainer=Color(0xFFE0F1CC),background=Color(0xFF171D14),onBackground=Color(0xFFE9EEE2),surface=Color(0xFF21291C),onSurface=Color(0xFFE9EEE2),surfaceVariant=Color(0xFF303C29),onSurfaceVariant=Color(0xFFD1DCC6),outline=Color(0xFF9BA88D),outlineVariant=Color(0xFF414F38))
+private val light = lightColorScheme(primary=Color(0xFF4E6B3A),onPrimary=Color.White,primaryContainer=Color(0xFFDEECCC),onPrimaryContainer=Color(0xFF21351A),secondary=Color(0xFF526447),onSecondary=Color.White,secondaryContainer=Color(0xFFE1EAD8),onSecondaryContainer=Color(0xFF23331B),tertiary=Color(0xFF57634D),onTertiary=Color.White,tertiaryContainer=Color(0xFFE6ECDD),onTertiaryContainer=Color(0xFF273320),background=Color(0xFFF8F7EF),onBackground=Color(0xFF22271D),surface=Color(0xFFFFFEF6),onSurface=Color(0xFF22271D),surfaceVariant=Color(0xFFEAEDDF),onSurfaceVariant=Color(0xFF515A48),outline=Color(0xFF707A66),outlineVariant=Color(0xFFDBE1D1))
+private val dark = darkColorScheme(primary=Color(0xFFB8D49D),onPrimary=Color(0xFF243A19),primaryContainer=Color(0xFF374C29),onPrimaryContainer=Color(0xFFE0F1CC),secondary=Color(0xFFBACBAA),onSecondary=Color(0xFF26341E),secondaryContainer=Color(0xFF36482E),onSecondaryContainer=Color(0xFFDEECCF),tertiary=Color(0xFFC1CCB6),onTertiary=Color(0xFF2B3825),tertiaryContainer=Color(0xFF3C4934),onTertiaryContainer=Color(0xFFE3EAD8),background=Color(0xFF171D14),onBackground=Color(0xFFE9EEE2),surface=Color(0xFF21291C),onSurface=Color(0xFFE9EEE2),surfaceVariant=Color(0xFF303C29),onSurfaceVariant=Color(0xFFD1DCC6),outline=Color(0xFF9BA88D),outlineVariant=Color(0xFF414F38))
 private val uiFont = FontFamily(Font(R.font.noto_arabic, FontWeight.Normal))
 private val readingFont = FontFamily(Font(R.font.amiri))
 private val quranFont = FontFamily(Font(R.font.amiri_quran))
@@ -244,7 +244,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                 TextButton({review=true},Modifier.testTag("review")) { Text("مراجعة الأذكار") }
             }
         } else {
-          LazyColumn(state=state,contentPadding=PaddingValues(22.dp,10.dp,22.dp,14.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.weight(1f).testTag("session")) {
+          LazyColumn(state=state,contentPadding=PaddingValues(22.dp,10.dp,22.dp,86.dp),verticalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.weight(1f).testTag("session")) {
             itemsIndexed(list,key={_,i-> i.dhikr.id }) { index,item ->
                 val current=index==active; val expanded=current||manualOpen==item.dhikr.id
                 val ready = item.remaining>0
@@ -275,7 +275,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             }
           }
           list.getOrNull(active)?.let { running ->
-            Surface(color=cs.background,shadowElevation=6.dp) {
+            Surface(color=cs.background,shadowElevation=0.dp) {
               Box(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=9.dp)) { CountButton(running){tapItem(running)} }
             }
           }
@@ -353,6 +353,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
                     Text("${ar((fontPreview*100).toInt())}٪",color=cs.primary)
                 }
                 Slider(fontPreview,{fontPreview=it},onValueChangeFinished={vm.font(fontPreview)},valueRange=.8f..1.65f, steps=16,
+                    colors=SliderDefaults.colors(thumbColor=cs.primary,activeTrackColor=cs.primary,inactiveTrackColor=cs.surfaceVariant,activeTickColor=cs.onPrimary,inactiveTickColor=cs.onSurfaceVariant),
                     modifier=Modifier.testTag("font-size").semantics{contentDescription="حجم خط الذكر"})
                 Surface(color=cs.surfaceVariant,shape=corners,modifier=Modifier.fillMaxWidth()) {
                     Box(Modifier.padding(horizontal=12.dp,vertical=5.dp)) { ArabicDhikr("معاينة حجم خط الذكر",fontPreview) }
@@ -364,7 +365,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
                 val options=listOf("system" to "حسب النظام","light" to "فاتح","dark" to "داكن")
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     options.forEach { (key,label) ->
-                        FilterChip(settings.theme==key,{vm.theme(key)},{Text(label,textAlign=TextAlign.Center)},modifier=Modifier.weight(1f).testTag("theme-$key"))
+                        FilterChip(settings.theme==key,{vm.theme(key)},{Text(label,textAlign=TextAlign.Center)},modifier=Modifier.weight(1f).testTag("theme-$key"),colors=FilterChipDefaults.filterChipColors(selectedContainerColor=cs.primaryContainer,selectedLabelColor=cs.onPrimaryContainer))
                     }
                 }
             }
@@ -414,6 +415,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
 @Composable private fun ToggleRow(label:String,value:Boolean,tag:String,onChange:(Boolean)->Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min=53.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
         Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
-        Switch(value,onChange,Modifier.testTag(tag).semantics{contentDescription=label})
+        val cs=MaterialTheme.colorScheme
+        Switch(value,onChange,Modifier.testTag(tag).semantics{contentDescription=label},colors=SwitchDefaults.colors(checkedTrackColor=cs.primary,checkedThumbColor=cs.onPrimary,uncheckedThumbColor=cs.outline,uncheckedTrackColor=cs.surfaceVariant))
     }
 }

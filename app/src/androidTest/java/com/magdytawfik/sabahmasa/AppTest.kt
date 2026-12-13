@@ -37,7 +37,7 @@ class AppTest {
     @Test fun fullDailyJourney() {
         seen("morning"); q("morning").assertIsDisplayed(); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
         assertTrue(q("dhikr-text").fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
-        q("session").performScrollToNode(hasTestTag("virtue")); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
+        q("session").performScrollToNode(hasTestTag("virtue")); shot("05-verse-end"); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
         press("count-m2"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
         press("count-m3"); remaining2()
         ui.activityRule.scenario.recreate(); seen("dhikr-text"); remaining2()
