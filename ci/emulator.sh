@@ -6,6 +6,9 @@ mkdir -p evidence
 adb shell wm size 540x1120
 adb shell wm density 280
 adb shell settings put global window_animation_scale 0
+adb shell settings put global show_first_crash_dialog 0
+adb shell settings put secure anr_show_background 0
+adb shell am force-stop com.google.android.apps.nexuslauncher
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 adb install -r app/build/outputs/apk/debug/app-debug.apk
