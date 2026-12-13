@@ -18,6 +18,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -156,41 +157,32 @@ private fun activeWindow(now: ZonedDateTime): Group? {
 
 @Composable private fun Home(rows:List<Item>,highlight:Group?,prefs:()->Unit,history:()->Unit,open:(Group)->Unit) {
     val cs=MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(32.dp)) {
+    val date=LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE، d MMMM",arabic).withDecimalStyle(java.time.format.DecimalStyle.of(arabic)))
+    Column(Modifier.fillMaxSize().testTag("home-scroll").verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=8.dp)) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            Text("الوِرْدُ اليَوْمِيّ",style=MaterialTheme.typography.titleMedium,color=cs.primary)
-            OutlinedButton(prefs,Modifier.testTag("settings")) { Text("الإعدادات") }
+            Text(date,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+            TextButton(prefs,Modifier.testTag("settings")) { Text("الإعدادات") }
         }
-        val evening=highlight==Group.EVENING
-        val dawnInk=if(evening) cs.onSecondaryContainer else cs.onPrimaryContainer
-        val dawnLight=if(evening) cs.secondaryContainer else cs.primaryContainer
-        Surface(color=cs.surface,shape=corners,modifier=Modifier.fillMaxWidth()) {
-            Column(Modifier.background(Brush.verticalGradient(listOf(dawnLight,cs.surfaceContainerLow))).padding(horizontal=24.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE، d MMMM",arabic).withDecimalStyle(java.time.format.DecimalStyle.of(arabic))),color=dawnInk,style=MaterialTheme.typography.bodyMedium)
-                Text("أذكار الصباح\nوالمساء",style=MaterialTheme.typography.headlineLarge,color=dawnInk)
-                Text("وردك اليومي، خطوة بخطوة",style=MaterialTheme.typography.bodyMedium,color=cs.onPrimaryContainer)
-            }
-        }
-        Text("اختر وردك",style=MaterialTheme.typography.titleLarge)
+        HorizontalDivider(color=cs.outline)
+        Text("أذكار الصباح والمساء",Modifier.padding(top=20.dp,bottom=9.dp),fontFamily=readingFont,fontSize=33.sp,lineHeight=47.sp,color=cs.onSurface)
+        Text("اختر وردك",Modifier.padding(bottom=12.dp),style=MaterialTheme.typography.bodyMedium,color=cs.onSurfaceVariant)
         Group.entries.forEach { group ->
             val list=rows.filter { it.dhikr.category==group.key }; val done=list.count { it.remaining==0 }
             val selected=highlight==group
-            OutlinedCard(onClick={open(group)},modifier=Modifier.fillMaxWidth().testTag(group.key),shape=corners,
-                colors=CardDefaults.outlinedCardColors(containerColor=if(selected) cs.surfaceVariant else cs.surface),
-                border=androidx.compose.foundation.BorderStroke(1.dp,if(selected) cs.primary else cs.outlineVariant)) {
-                Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(group.title,style=MaterialTheme.typography.titleLarge)
-                            Text(if(done==list.size&&list.isNotEmpty()) "اكتمل ورد اليوم" else if(selected) "الوقت المناسب الآن" else "${ar(list.size)} ذكرًا",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
-                        }
-                        Text("‹",fontSize=28.sp,color=cs.primary)
-                    }
-                    OliveProgress(done,list.size,Modifier.fillMaxWidth())
+            HorizontalDivider(color=cs.outlineVariant)
+            Row(Modifier.fillMaxWidth().heightIn(min=86.dp).clickable(role=Role.Button){open(group)}.testTag(group.key).padding(vertical=9.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(group.title,fontFamily=readingFont,fontSize=26.sp,lineHeight=37.sp,color=if(selected) cs.primary else cs.onSurface)
+                    if(done==list.size&&list.isNotEmpty()) Text("اكتمل ورد اليوم",style=MaterialTheme.typography.bodySmall,color=cs.primary)
+                    else if(selected) Text("الوقت المناسب الآن",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+                    else Text("${ar(list.size)} ذكرًا",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                 }
+                Text("‹",fontSize=28.sp,color=cs.primary)
             }
         }
-        OutlinedButton(history,Modifier.fillMaxWidth().testTag("history")){Text("أثر الأيام")}
+        HorizontalDivider(color=cs.outlineVariant)
+        TextButton(history,Modifier.testTag("history").padding(top=8.dp)){Text("أثر الأيام")}
     }
 }
 
@@ -235,27 +227,32 @@ private fun activeWindow(now: ZonedDateTime): Group? {
             }
           }
         } else {
+          if(active>=0 && !review) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+              Text("الذكر ${ar(active+1)} من ${ar(list.size)}",style=MaterialTheme.typography.labelLarge,color=cs.primary)
+              OliveProgress(done,list.size,Modifier.weight(1f))
+            }
+            HorizontalDivider(Modifier.padding(horizontal=22.dp),color=cs.outlineVariant)
+          }
           Box(Modifier.weight(1f).fillMaxWidth()) {
-          LazyColumn(state=state,contentPadding=PaddingValues(20.dp,12.dp,20.dp,123.dp),verticalArrangement=Arrangement.spacedBy(16.dp),modifier=Modifier.fillMaxSize().testTag("session")) {
+          LazyColumn(state=state,contentPadding=PaddingValues(22.dp,5.dp,22.dp,24.dp),verticalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxSize().testTag("session")) {
             itemsIndexed(list,key={_,i-> i.dhikr.id }) { index,item ->
                 val current=index==active; val expanded=current||manualOpen==item.dhikr.id
                 val ready = item.remaining>0
-                val cardColor by animateColorAsState(if(current) cs.surface else cs.background,label="card")
-                OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=cardColor),border=androidx.compose.foundation.BorderStroke(1.dp,cs.outlineVariant)) {
-                    Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(vertical=7.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                         if(expanded) {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                                Text("الذكر ${ar(index+1)}",style=MaterialTheme.typography.labelLarge,color=cs.primary)
-                                if(current) Text("${ar(item.dhikr.repeat)} تكرار",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
+                                if(!current) Text("الذكر ${ar(index+1)}",style=MaterialTheme.typography.labelLarge,color=cs.primary)
+                                if(current) Text(repetitions(item.dhikr.repeat),style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                                 if(!current) TextButton({ manualOpen=null },Modifier.testTag("fold")) { Text("طيّ") }
                             }
-                            if(current) OliveProgress(done,list.size,Modifier.fillMaxWidth())
                             val tap = { tapItem(item) }
                             if(ready) Surface(onClick=tap,modifier=Modifier.fillMaxWidth().semantics { role=Role.Button; stateDescription="المتبقي ${ar(item.remaining)}" }.testTag("dhikr-text"),color=Color.Transparent) {
                                 ArabicDhikr(item.dhikr.text,settings.font)
                             } else ArabicDhikr(item.dhikr.text,settings.font)
                             if(item.dhikr.note.isNotEmpty()) Text(item.dhikr.note,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
-                            if(item.dhikr.virtue.isNotBlank()) OutlinedButton({virtueId=item.dhikr.id},Modifier.testTag("virtue")) { Text("عرض الفضل") }
+                            if(item.dhikr.virtue.isNotBlank()) TextButton({virtueId=item.dhikr.id},Modifier.testTag("virtue")) { Text("عرض الفضل") }
                             if(ready && !current) OilCounter(item,tap,compact=true)
                             if(!ready) Text("تمّ",style=MaterialTheme.typography.labelLarge,color=cs.primary)
                         } else {
@@ -265,6 +262,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                             }
                         }
                     }
+                    HorizontalDivider(color=cs.outlineVariant)
                 }
             }
           }
@@ -287,6 +285,13 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     } }
 }
 
+private fun repetitions(count:Int):String = when(count) {
+    1 -> "مرة واحدة"
+    2 -> "مرّتان"
+    in 3..10 -> "${ar(count)} مرات"
+    else -> "${ar(count)} مرة"
+}
+
 private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
 
 @Composable private fun ArabicDhikr(text:String,scale:Float) {
@@ -297,7 +302,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
         var start=0
         matches.forEach { match ->
             val intro=text.substring(start,match.range.first).trim()
-            if(intro.isNotEmpty()) ReadingParagraph(intro,scale,false,24)
+            if(intro.isNotEmpty()) ReadingParagraph(intro,scale,false,22,balanced=true)
             // Keep the original brackets in the reviewed source. Set each verse on its own
             // RTL block, so an opening bracket never floats beside the preceding invocation.
             ReadingParagraph(match.groupValues[1].trim().replace(Regex("\\s*[۞*]\\s*"), "\n"),scale,true)
@@ -306,12 +311,12 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
     }
 }
 
-@Composable private fun ReadingParagraph(text:String, scale:Float, quran:Boolean, base:Int=24) {
+@Composable private fun ReadingParagraph(text:String, scale:Float, quran:Boolean, base:Int=24, balanced:Boolean=false) {
     val style=MaterialTheme.typography.bodyLarge.copy(
         fontFamily=if(quran) quranFont else readingFont,
         fontSize=(base*scale).sp,lineHeight=(46*scale).sp,
         color=MaterialTheme.colorScheme.onSurface, textAlign=TextAlign.Right, textDirection=TextDirection.Rtl,
-        lineBreak=LineBreak.Simple, hyphens=Hyphens.None,
+        lineBreak=if(balanced) LineBreak.Paragraph else LineBreak.Simple, hyphens=Hyphens.None,
         platformStyle=PlatformTextStyle(includeFontPadding=true)
     )
     Text(text,Modifier.fillMaxWidth(),style=style)
@@ -395,11 +400,10 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
 
 @Composable private fun SettingSection(title:String, body:@Composable ColumnScope.()->Unit) {
     val cs=MaterialTheme.colorScheme
-    OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=cs.surface),border=androidx.compose.foundation.BorderStroke(1.dp,cs.outlineVariant)) {
-        Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Text(title,style=MaterialTheme.typography.titleLarge,color=cs.primary)
-            body()
-        }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        HorizontalDivider(color=cs.outlineVariant)
+        Text(title,Modifier.padding(top=7.dp),fontFamily=readingFont,fontSize=23.sp,color=cs.primary)
+        body()
     }
 }
 

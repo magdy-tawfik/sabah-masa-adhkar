@@ -1,7 +1,7 @@
 name: Android QA
 on:
   push:
-    branches: [main, v2-offline-experience]
+    branches: [main, v2-offline-experience, v2-editorial-preview]
   workflow_dispatch:
 permissions:
   contents: read

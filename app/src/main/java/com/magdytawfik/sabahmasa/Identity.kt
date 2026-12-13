@@ -45,22 +45,35 @@ internal val paperDark = darkColorScheme(
 internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
 
 @Composable internal fun OliveProgress(done:Int,total:Int, modifier:Modifier=Modifier) {
-    val ink=MaterialTheme.colorScheme.primary
-    val pale=MaterialTheme.colorScheme.outline
-    val nodes=7
-    val lit=if(total==0) 0 else if(done>=total) nodes else done*nodes/total
+    val cs=MaterialTheme.colorScheme
+    val tall=floatArrayOf(-8f,9f,-12f,7f,-10f,11f,-7f)
+    val long=floatArrayOf(8f,12f,11f,9f,13f,11f,8f)
+    val fraction=if(total<=0) 0f else (done.toFloat()/total).coerceIn(0f,1f)
     Canvas(modifier.height(30.dp).semantics { contentDescription="تقدّم ورد اليوم: ${ar(done)} من ${ar(total)}" }) {
-        val m=10.dp.toPx(); val span=size.width-2*m
-        drawLine(pale.copy(alpha=.85f),Offset(m,size.height*.60f),Offset(size.width-m,size.height*.54f),1.dp.toPx(),StrokeCap.Round)
-        repeat(nodes) { j ->
-            val x=size.width-m-(j+.65f)*span/nodes
-            val y=size.height*.58f
-            val dir=if(j%2==0) -1 else 1
-            val p=androidx.compose.ui.graphics.Path().apply {
-                moveTo(x,y); quadraticTo(x-2.dp.toPx(),y+dir*9.dp.toPx(),x-9.dp.toPx(),y+dir*11.dp.toPx())
-                quadraticTo(x-13.dp.toPx(),y+dir*3.dp.toPx(),x,y); close()
+        val m=5.dp.toPx(); val span=(size.width-2*m).coerceAtLeast(0f)
+        fun stem(t:Float)=Offset(size.width-m-t*span, size.height*(.57f-.09f*t+ .11f*t*t))
+        val steps=36
+        val path=androidx.compose.ui.graphics.Path().apply {
+            val start=stem(0f); moveTo(start.x,start.y)
+            for(i in 1..steps) stem(i.toFloat()/steps).let{lineTo(it.x,it.y)}
+        }
+        drawPath(path,cs.outline.copy(alpha=.90f),style=Stroke(1.dp.toPx(),cap=StrokeCap.Round))
+        if(fraction>0f) {
+            val fill=androidx.compose.ui.graphics.Path().apply {
+                val start=stem(0f); moveTo(start.x,start.y)
+                for(i in 1..steps) stem(fraction*i/steps).let{lineTo(it.x,it.y)}
             }
-            if(j<lit) drawPath(p,ink.copy(alpha=.78f)) else drawPath(p,pale.copy(alpha=.64f),style=Stroke(1.dp.toPx()))
+            drawPath(fill,cs.primary,style=Stroke(1.6.dp.toPx(),cap=StrokeCap.Round))
+        }
+        tall.indices.forEach { j ->
+            val t=(j+.63f)/tall.size
+            val (x,y)=stem(t)
+            val h=tall[j].dp.toPx(); val w=long[j].dp.toPx()
+            val leaf=androidx.compose.ui.graphics.Path().apply {
+                moveTo(x,y); quadraticTo(x-w*.08f,y+h*.88f,x-w,y+h)
+                quadraticTo(x-w*.87f,y+h*.18f,x,y); close()
+            }
+            if(t<=fraction) drawPath(leaf,cs.primary) else drawPath(leaf,cs.outline.copy(alpha=.87f),style=Stroke(1.dp.toPx()))
         }
     }
 }
@@ -72,16 +85,17 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
     LaunchedEffect(pulses) { if(pulses>0) { progress.snapTo(0f); progress.animateTo(1f,tween(300,easing=LinearOutSlowInEasing)) } }
     val number=item.remaining
     val action={ pulses++; tap() }
-    Box(Modifier.fillMaxWidth().height(if(compact) 88.dp else 105.dp).clip(CircleShape).background(cs.surfaceContainerLow)
+    Box(Modifier.fillMaxWidth().height(if(compact) 76.dp else 88.dp).clip(CircleShape)
         .clickable(onClickLabel="العدّ",role=Role.Button,onClick=action)
         .semantics { liveRegion=LiveRegionMode.Polite; stateDescription="المتبقي ${ar(number)}" }.testTag("count-${item.dhikr.id}"),
         contentAlignment=Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val rad=39.dp.toPx()
-            drawCircle(cs.outline.copy(alpha=.85f),rad,style=Stroke(1.dp.toPx()))
+            val rad=(if(compact) 35.dp else 39.dp).toPx()
+            drawCircle(cs.primaryContainer,rad)
+            drawCircle(cs.primary,rad,style=Stroke(1.75.dp.toPx()))
             if(progress.value < 1f) drawCircle(cs.primary.copy(alpha=(1f-progress.value)*.20f),rad*(.36f+progress.value*.74f))
         }
-        Text(ar(number),fontFamily=amiriBold,fontWeight=FontWeight.Bold,fontSize=62.sp,lineHeight=70.sp,color=cs.primary.copy(alpha=.70f))
+        Text(ar(number),fontFamily=amiriBold,fontWeight=FontWeight.Bold,fontSize=62.sp,lineHeight=70.sp,color=cs.onPrimaryContainer)
     }
 }
 
@@ -115,24 +129,25 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
             TextButton(back,Modifier.testTag("history-back")){Text("رجوع")}
             Text("أثر الأيام",Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
         }
-        Text("علامات بسيطة لما قرأته، دون مقارنة بين الأيام.",style=MaterialTheme.typography.bodyLarge,color=cs.onSurfaceVariant)
-        OutlinedCard(Modifier.fillMaxWidth().testTag("history-calendar"),colors=CardDefaults.outlinedCardColors(containerColor=cs.surface),border=androidx.compose.foundation.BorderStroke(1.dp,cs.outlineVariant)) {
-            Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("ما قرأته في كل يوم",style=MaterialTheme.typography.bodyLarge,color=cs.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().testTag("history-calendar")) {
+            HorizontalDivider(color=cs.outlineVariant)
+            Column(Modifier.padding(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     TextButton({monthShift--},Modifier.testTag("history-previous")){Text("‹",fontSize=24.sp)}
                     Text(month.atDay(1).format(monthFormat),style=MaterialTheme.typography.titleLarge)
                     TextButton({monthShift++},Modifier.testTag("history-next"),enabled=monthShift<0){Text("›",fontSize=24.sp)}
                 }
                 Row(Modifier.fillMaxWidth()) { weekdays.forEach{ Box(Modifier.weight(1f),contentAlignment=Alignment.Center){Text(it,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)} } }
-                for(w in 0..5) {
+                for(w in 0 until ((offset+month.lengthOfMonth()+6)/7)) {
                     Row(Modifier.fillMaxWidth()) {
                         for(d in 0..6) {
                             val day=w*7+d-offset+1
                             val date=if(day in 1..month.lengthOfMonth()) month.atDay(day) else null
                             Box(Modifier.weight(1f).height(24.dp),contentAlignment=Alignment.Center){
                                 if(date!=null && !date.isAfter(today)) {
-                                    val tint=cs.primary.copy(alpha=(done[date]?.let{.30f+it*.62f} ?: .14f).coerceIn(0f,1f))
-                                    Canvas(Modifier.size(7.dp).semantics { contentDescription="${ar(day)} ${date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM",locale))}" }){drawCircle(tint)}
+                                    val tint=done[date]?.let { cs.primary.copy(alpha=(.68f+it*.32f).coerceAtMost(1f)) } ?: cs.onSurfaceVariant.copy(alpha=.42f)
+                                    Canvas(Modifier.size(if(done.containsKey(date)) 8.dp else 5.dp).semantics { contentDescription="${ar(day)} ${date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM",locale))}" }){drawCircle(tint)}
                                 }
                             }
                         }

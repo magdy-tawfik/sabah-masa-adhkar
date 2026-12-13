@@ -16,7 +16,7 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am start -W -n "$PKG/.MainActivity" | tee evidence/startup.txt
 adb shell am force-stop "$PKG"
 adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrumentation.txt
-for shot in 01-home 02-reading 03-complete 04-settings-dark 05-verse-end 06-virtue 07-no-virtue 08-resumed 09-history 10-evening; do
+for shot in 01-home 02-reading 03-complete 04-settings-dark 05-verse-end 06-virtue 07-no-virtue 08-resumed 09-history 10-evening 11-reading-dark; do
   adb exec-out run-as "$PKG" cat "files/$shot.png" > "evidence/$shot.png"
   file "evidence/$shot.png" | grep -q "PNG image" || rm "evidence/$shot.png"
 done
