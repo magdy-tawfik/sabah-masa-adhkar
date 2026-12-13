@@ -35,7 +35,10 @@ data class Item(@Embedded val dhikr: Dhikr, val counted: Int) {
     val remaining get() = dhikr.repeat - counted
 }
 
+data class HistoryRow(val day:String,val completed:Int,val total:Int)
+
 @Dao interface DhikrDao {
+    @Query("SELECT progress.day AS day, SUM(CASE WHEN progress.counted >= dhikr.`repeat` THEN 1 ELSE 0 END) AS completed, (SELECT COUNT(*) FROM dhikr) AS total FROM progress JOIN dhikr ON progress.id=dhikr.id GROUP BY progress.day") fun history(): Flow<List<HistoryRow>>
     @Query("SELECT dhikr.*, MIN(dhikr.`repeat`, COALESCE(progress.counted, 0)) AS counted FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day ORDER BY dhikr.seq")
     fun observe(day: String): Flow<List<Item>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun seed(items: List<Dhikr>)
@@ -63,7 +66,7 @@ private val Context.settingsData by preferencesDataStore("settings")
 
 data class Reminder(val enabled: Boolean, val minutes: Int)
 data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val theme: String = "system", val exact: Boolean = false,
-    val morning: Reminder = Reminder(false,420), val evening: Reminder = Reminder(false,1080)) {
+    val morning: Reminder = Reminder(false,420), val evening: Reminder = Reminder(false,1080), val dynamicColor:Boolean = false) {
     fun reminder(g: Group) = if(g == Group.MORNING) morning else evening
 }
 @Singleton class Store @Inject constructor(@ApplicationContext private val context: Context, db: SabahDb) {
@@ -74,13 +77,14 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
     val settings = context.settingsData.data.map { p ->
         UserSettings(p[floatPreferencesKey("font")] ?: 1f, p[booleanPreferencesKey("haptic")] ?: true,
             p[stringPreferencesKey("theme")] ?: "system", p[booleanPreferencesKey("exact")] ?: false,
-            reminder(p,Group.MORNING), reminder(p,Group.EVENING))
+            reminder(p,Group.MORNING), reminder(p,Group.EVENING),p[booleanPreferencesKey("dynamic_color")] ?: false)
     }
     private fun reminder(p: Preferences,g: Group) = Reminder(p[booleanPreferencesKey("${g.key}_enabled")] ?: false, p[intPreferencesKey("${g.key}_minutes")] ?: g.defaultMinutes)
     val resumeGroup = context.settingsData.data.map { Group.parse(it[stringPreferencesKey("resume_group")]) }
     suspend fun saveResume(g: Group?) { context.settingsData.edit { p ->
         if(g==null) p.remove(stringPreferencesKey("resume_group")) else p[stringPreferencesKey("resume_group")]=g.key
     } }
+    suspend fun setDynamicColor(v:Boolean) { context.settingsData.edit { it[booleanPreferencesKey("dynamic_color")] = v } }
     suspend fun setFont(v: Float) { context.settingsData.edit { it[floatPreferencesKey("font")] = v } }
     suspend fun setHaptic(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("haptic")] = v } }
     suspend fun setTheme(v: String) { context.settingsData.edit { it[stringPreferencesKey("theme")] = v } }
@@ -115,6 +119,7 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
     val minute = MutableStateFlow(store.local.now().toLocalTime())
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
     val error = MutableStateFlow(false)
+    val history = store.dao.history().map { list -> list.filter{it.completed>0 && it.total>0}.associate { java.time.LocalDate.parse(it.day) to it.completed.toFloat()/it.total } }.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyMap())
     val rows = flow {
         try { store.ensureSeed() } catch (e: Exception) { if (e is CancellationException) throw e; error.value = true; return@flow }
         emitAll(dates.flatMapLatest(store.dao::observe))
@@ -133,6 +138,7 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
         }
     }
     fun reset(g: Group) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.reset(day,g.key) }
+    fun dynamicColor(v:Boolean) = viewModelScope.launch { store.setDynamicColor(v) }
     fun font(v: Float) = viewModelScope.launch { store.setFont(v) }
     fun haptic(v: Boolean) = viewModelScope.launch { store.setHaptic(v) }
     fun theme(v: String) = viewModelScope.launch { store.setTheme(v) }

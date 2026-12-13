@@ -69,7 +69,7 @@ private fun scheduler(c: Context) = EntryPointAccessors.fromApplication(c.applic
         val open = Intent(context,MainActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(GROUP_KEY,g.key)
         val pending = PendingIntent.getActivity(context,id(g),open,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(id(g), Notification.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_bell).setContentTitle(g.title)
-            .setContentText("افتح الأذكار وأكمل ورد اليوم").setContentIntent(pending).setAutoCancel(true).build())
+            .setContentText("يمكنك قراءة وردك حين يناسبك").setContentIntent(pending).setAutoCancel(true).build())
     }
     fun clearNotification(g: Group) = notifications.cancel(id(g))
 }

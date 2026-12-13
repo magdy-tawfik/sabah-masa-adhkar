@@ -35,7 +35,7 @@ class AppTest {
     }
     private fun shell(cmd: String) { ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)).use { it.readBytes() } }
     private fun remaining2() {
-        ui.waitUntil(10000) { ui.onAllNodes(hasTestTag("count-m3") and hasText("المتبقّي ٢",substring=true)).fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(10000) { ui.onAllNodes(hasTestTag("count-m3") and hasText("٢")).fetchSemanticsNodes().isNotEmpty() }
     }
     @Test fun fullDailyJourney() {
         seen("morning"); q("morning").assertIsDisplayed(); Thread.sleep(1500); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
@@ -85,7 +85,8 @@ class AppTest {
              press("review"); seen("session"); press("back")
             press("evening"); seen("dhikr-text"); press("back"); press("settings")
             press("theme-dark"); shot("04-settings-dark"); press("theme-light"); press("theme-system")
-            q("font-size").performSemanticsAction(SemanticsActions.SetProgress){it(1.5f)}
+            q("font-size").performSemanticsAction(SemanticsActions.SetProgress){it(1.33f)}
+            press("dynamic-color"); press("dynamic-color")
             press("haptics"); press("haptics")
             val scroll=q("settings-scroll")
             scroll.performScrollToNode(hasTestTag("time-morning")); press("time-morning"); press("cancel-time")
@@ -93,6 +94,7 @@ class AppTest {
             scroll.performScrollToNode(hasTestTag("toggle-morning")); shell("pm grant com.magdytawfik.sabahmasa android.permission.POST_NOTIFICATIONS"); press("toggle-morning"); press("toggle-morning")
             scroll.performScrollToNode(hasTestTag("toggle-evening")); press("toggle-evening"); press("toggle-evening")
             press("back"); press("morning"); seen("home-return"); press("home-return")
+            press("history"); seen("history-calendar"); shot("09-history"); press("history-previous"); press("history-next"); press("history-back")
         } finally { shell("cmd connectivity airplane-mode disable") }
     }
 }
