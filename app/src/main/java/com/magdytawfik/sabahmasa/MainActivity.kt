@@ -36,9 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -94,7 +92,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         accept(intent)
-        setContent { Sabah(vm,pending) { pending.value = null } }
+        setContent { Sabah(vm,pending,savedInstanceState==null) { pending.value = null } }
     }
     override fun onResume() { super.onResume(); vm.refresh() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); accept(intent) }
@@ -106,7 +104,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
 }
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
-@Composable private fun Sabah(vm: SabahViewModel, pending: MutableStateFlow<Group?>, consumed: () -> Unit) {
+@Composable private fun Sabah(vm: SabahViewModel, pending: MutableStateFlow<Group?>, coldStart:Boolean, consumed: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val rows by vm.rows.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -116,7 +114,14 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     val nav=rememberNavController()
     val darkMode=when(settings.theme){ "light"->false; "dark"->true; else->isSystemInDarkTheme() }
     SideEffect { c.bars(darkMode) }
-    LaunchedEffect(open,rows.isNotEmpty()) { if(rows.isNotEmpty()) open?.let { nav.navigate(it.key) { popUpTo("home"); launchSingleTop=true }; consumed() } }
+    var resumeChecked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(open,rows.isNotEmpty()) {
+        if(rows.isNotEmpty()) {
+            val target=open ?: if(coldStart && !resumeChecked) vm.previousGroup() else null
+            resumeChecked=true
+            target?.let { vm.rememberSession(it); nav.navigate(it.key) { popUpTo("home"); launchSingleTop=true }; consumed() }
+        }
+    }
     val typography = Typography().let {
         it.copy(headlineLarge=it.headlineLarge.copy(fontFamily=uiFont,fontWeight=FontWeight.Bold),headlineMedium=it.headlineMedium.copy(fontFamily=uiFont,fontWeight=FontWeight.Bold),
             titleLarge=it.titleLarge.copy(fontFamily=uiFont,fontWeight=FontWeight.SemiBold),titleMedium=it.titleMedium.copy(fontFamily=uiFont,fontWeight=FontWeight.SemiBold),
@@ -130,11 +135,11 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                     if (error) Text("تعذّر تحميل الأذكار. حاول فتح التطبيق من جديد.",Modifier.align(Alignment.Center).padding(24.dp))
                     else if(rows.isEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(34.dp))
                     else NavHost(nav, startDestination="home") {
-                        composable("home") { Home(rows,remember(minute){activeWindow(ZonedDateTime.now())},{ nav.navigate("settings") },{ nav.navigate(it.key) }) }
+                        composable("home") { Home(rows,remember(minute){activeWindow(ZonedDateTime.now())},{ nav.navigate("settings") },{ vm.rememberSession(it); nav.navigate(it.key) }) }
                         composable("settings") { Prefs(settings,vm,{ nav.popBackStack() }) }
                         Group.entries.forEach { group -> composable(group.key) {
                             Session(group,rows.filter { it.dhikr.category == group.key },settings,vm,
-                                back={ nav.popBackStack() },home={ nav.popBackStack("home",false) })
+                                back={ vm.rememberSession(null); nav.popBackStack() },home={ vm.rememberSession(null); nav.popBackStack("home",false) })
                         } }
                     }
                 }
@@ -207,11 +212,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     val state=rememberLazyListState()
     val active=list.indexOfFirst { it.remaining>0 }
     val completed=list.isNotEmpty()&&active<0
-    val haptic=LocalHapticFeedback.current
-    val tapItem:(Item)->Unit = { item ->
-        if(settings.haptic) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        vm.tap(item)
-    }
+    val tapItem:(Item)->Unit = { item -> vm.tap(item) }
     var review by rememberSaveable { mutableStateOf(false) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var manualOpen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -224,7 +225,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
         }
         vm.scheduler.clearNotification(group)
     }
-    BackHandler(review && completed) { review=false }
+    BackHandler { if(review && completed) review=false else back() }
     Column(Modifier.fillMaxSize()) {
         Header(group.title,back) { TextButton({reset=true},Modifier.testTag("reset")) { Text("إعادة الضبط") } }
         val done=list.count { it.remaining==0 }

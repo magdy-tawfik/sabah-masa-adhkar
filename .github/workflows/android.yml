@@ -1,7 +1,7 @@
 name: Android QA
 on:
   push:
-    branches: [main]
+    branches: [main, v2-offline-experience]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +17,7 @@ jobs:
           java-version: '17'
       - run: '"$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - name: Compile and sign APK (no publication)
+        if: github.ref == 'refs/heads/main'
         env:
           KEYSTORE_DATA: ${{ secrets.SABAH_KEYSTORE_B64 }}
           SABAH_KEYSTORE_PASSWORD: ${{ secrets.SABAH_KEYSTORE_PASSWORD }}
@@ -28,7 +29,11 @@ jobs:
             printf '%s' "$KEYSTORE_DATA" | base64 --decode > "$SABAH_KEYSTORE"
           fi
           ./gradlew testDebugUnitTest assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Compile development branch
+        if: github.ref != 'refs/heads/main'
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
         with:
           name: signed-apk
           path: app/build/outputs/apk/release/app-release.apk

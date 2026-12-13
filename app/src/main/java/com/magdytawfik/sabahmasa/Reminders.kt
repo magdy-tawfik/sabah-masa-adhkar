@@ -28,6 +28,7 @@ internal fun nextReminder(now: ZonedDateTime, minutes: Int): ZonedDateTime {
 }
 @EntryPoint @InstallIn(SingletonComponent::class) interface WorkerDependencies {
     fun scheduler(): ReminderScheduler
+    fun store(): Store
 }
 private fun scheduler(c: Context) = EntryPointAccessors.fromApplication(c.applicationContext, WorkerDependencies::class.java).scheduler()
 @Singleton class ReminderScheduler @Inject constructor(@ApplicationContext private val context: Context, private val store: Store) {

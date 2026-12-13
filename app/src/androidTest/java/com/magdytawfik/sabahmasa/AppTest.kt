@@ -11,6 +11,10 @@ import org.json.JSONArray
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import android.os.ParcelFileDescriptor
+import androidx.test.uiautomator.UiDevice
+import kotlinx.coroutines.runBlocking
+import dagger.hilt.android.EntryPointAccessors
+import android.app.NotificationManager
 
 @RunWith(AndroidJUnit4::class)
 class AppTest {
@@ -40,6 +44,10 @@ class AppTest {
         q("session").performScrollToNode(hasTestTag("virtue")); shot("05-verse-end"); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); ui.onNodeWithText("من قالها حين يصبح أُجير من الجن حتى يمسي.").assertExists(); shot("06-virtue"); press("close-virtue")
         press("count-m2"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
         press("count-m3"); remaining2()
+        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
+        val host=InstrumentationRegistry.getInstrumentation().targetContext
+        host.startActivity(android.content.Intent(host,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        remaining2(); shot("08-resumed")
         ui.activityRule.scenario.recreate(); seen("dhikr-text"); remaining2()
         press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("count-m2")
         shell("cmd connectivity airplane-mode enable")
@@ -57,7 +65,26 @@ class AppTest {
                 }
                 repeat(d.getInt("repeat")) { q(tag).performClick() }
             }
-            seen("home-return"); shot("03-complete"); press("review"); seen("session"); press("back")
+            seen("home-return"); shot("03-complete");
+            shell("pm grant com.magdytawfik.sabahmasa android.permission.POST_NOTIFICATIONS")
+            runBlocking {
+                val graph=EntryPointAccessors.fromApplication(c,WorkerDependencies::class.java)
+                val store=graph.store()
+                val scheduler=graph.scheduler()
+                try {
+                    store.setReminder(Group.MORNING,true)
+                    assertTrue(scheduler.canNotify())
+                    scheduler.deliver(Group.MORNING,store.local.today())
+                    assertTrue(c.getSystemService(NotificationManager::class.java).activeNotifications.isEmpty())
+                    store.setReminder(Group.EVENING,true)
+                    scheduler.deliver(Group.EVENING,store.local.today())
+                    assertTrue(c.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == 32 })
+                } finally {
+                    store.setReminder(Group.MORNING,false); store.setReminder(Group.EVENING,false)
+                    scheduler.clearNotification(Group.EVENING)
+                }
+            }
+             press("review"); seen("session"); press("back")
             press("evening"); seen("dhikr-text"); press("back"); press("settings")
             press("theme-dark"); shot("04-settings-dark"); press("theme-light"); press("theme-system")
             q("font-size").performSemanticsAction(SemanticsActions.SetProgress){it(1.5f)}
@@ -71,3 +98,4 @@ class AppTest {
         } finally { shell("cmd connectivity airplane-mode disable") }
     }
 }
+

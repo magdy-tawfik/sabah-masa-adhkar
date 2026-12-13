@@ -40,9 +40,12 @@ data class Item(@Embedded val dhikr: Dhikr, val counted: Int) {
     fun observe(day: String): Flow<List<Item>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun seed(items: List<Dhikr>)
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun start(row: Progress)
-    @Query("UPDATE progress SET counted = MIN(counted + 1, :target) WHERE id = :id AND day = :day") suspend fun tick(id: String, day: String, target: Int)
+    @Query("UPDATE progress SET counted = counted + 1 WHERE id = :id AND day = :day AND counted < :target") suspend fun tick(id: String, day: String, target: Int): Int
+    @Query("SELECT counted FROM progress WHERE id=:id AND day=:day") suspend fun counted(id: String, day: String): Int
     // Two statements in a transaction support Android 8's older SQLite, unlike ON CONFLICT DO UPDATE.
-    @Transaction suspend fun decrement(id: String, day: String, target: Int) { start(Progress(id, day, 0)); tick(id, day, target) }
+    @Transaction suspend fun decrement(id: String, day: String, target: Int): Int? {
+        start(Progress(id, day, 0)); return if(tick(id, day, target)==1) counted(id,day) else null
+    }
     @Query("DELETE FROM progress WHERE day = :day AND id IN (SELECT id FROM dhikr WHERE category = :category)") suspend fun reset(day: String, category: String)
     @Query("SELECT COUNT(*) FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day WHERE category = :category AND COALESCE(progress.counted,0) < dhikr.`repeat`") suspend fun unfinished(day: String, category: String): Int
     @Query("SELECT COUNT(*) FROM dhikr WHERE category = :category") suspend fun size(category: String): Int
@@ -74,6 +77,10 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
             reminder(p,Group.MORNING), reminder(p,Group.EVENING))
     }
     private fun reminder(p: Preferences,g: Group) = Reminder(p[booleanPreferencesKey("${g.key}_enabled")] ?: false, p[intPreferencesKey("${g.key}_minutes")] ?: g.defaultMinutes)
+    val resumeGroup = context.settingsData.data.map { Group.parse(it[stringPreferencesKey("resume_group")]) }
+    suspend fun saveResume(g: Group?) { context.settingsData.edit { p ->
+        if(g==null) p.remove(stringPreferencesKey("resume_group")) else p[stringPreferencesKey("resume_group")]=g.key
+    } }
     suspend fun setFont(v: Float) { context.settingsData.edit { it[floatPreferencesKey("font")] = v } }
     suspend fun setHaptic(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("haptic")] = v } }
     suspend fun setTheme(v: String) { context.settingsData.edit { it[stringPreferencesKey("theme")] = v } }
@@ -103,7 +110,7 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-@HiltViewModel class SabahViewModel @Inject constructor(private val store: Store, val scheduler: ReminderScheduler): ViewModel() {
+@HiltViewModel class SabahViewModel @Inject constructor(private val store: Store, val scheduler: ReminderScheduler, private val feedback: CountFeedback): ViewModel() {
     private val dates = MutableStateFlow(store.local.today())
     val minute = MutableStateFlow(store.local.now().toLocalTime())
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
@@ -114,7 +121,17 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     init { viewModelScope.launch { while(isActive) { refresh(); delay(1000L * (60 - store.local.now().second)) } } }
     fun refresh() { dates.value = store.local.today(); minute.value = store.local.now().toLocalTime() }
-    fun tap(i: Item) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.decrement(i.dhikr.id,day,i.dhikr.repeat) }
+    suspend fun previousGroup() = store.resumeGroup.first()
+    fun rememberSession(g: Group?) = viewModelScope.launch { store.saveResume(g) }
+    fun tap(i: Item) = viewModelScope.launch {
+        val day = store.local.today()
+        refresh()
+        val count=store.dao.decrement(i.dhikr.id,day,i.dhikr.repeat) ?: return@launch
+        if(settings.value.haptic) feedback.play(pulseFor(count,i.dhikr.repeat))
+        if(count==i.dhikr.repeat) Group.parse(i.dhikr.category)?.let { g ->
+            if(store.dao.unfinished(day,g.key)==0) scheduler.clearNotification(g)
+        }
+    }
     fun reset(g: Group) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.reset(day,g.key) }
     fun font(v: Float) = viewModelScope.launch { store.setFont(v) }
     fun haptic(v: Boolean) = viewModelScope.launch { store.setHaptic(v) }

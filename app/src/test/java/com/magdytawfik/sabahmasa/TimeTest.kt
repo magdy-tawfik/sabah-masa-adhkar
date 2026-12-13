@@ -15,5 +15,12 @@ class TimeTest {
         val next=nextReminder(start,7*60+15)
         assertEquals(LocalDate.of(2026,4,24),next.toLocalDate()); assertEquals(LocalTime.of(7,15),next.toLocalTime())
     }
+    @Test fun hapticPulsesFollowCommittedCount() {
+        assertEquals(Pulse.TAP,pulseFor(1,100))
+        assertEquals(Pulse.TEN,pulseFor(10,100))
+        assertEquals(Pulse.TAP,pulseFor(11,100))
+        assertEquals(Pulse.COMPLETE,pulseFor(100,100))
+        assertEquals(Pulse.COMPLETE,pulseFor(3,3))
+    }
     @Test fun countsAreNotNegative() { assertEquals(0,Item(Dhikr("1","morning",1,"",3,"",""),3).remaining) }
 }
