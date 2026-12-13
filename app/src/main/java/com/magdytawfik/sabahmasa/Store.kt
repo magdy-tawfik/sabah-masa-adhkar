@@ -1,0 +1,124 @@
+package com.magdytawfik.sabahmasa
+
+import android.app.Application
+import android.content.Context
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.*
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.HiltAndroidApp
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.JSONArray
+import java.time.*
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@HiltAndroidApp class SabahApp : Application()
+
+enum class Group(val title: String, val arabic: String, val defaultMinutes: Int) {
+    MORNING("أذكار الصباح", "الصباح", 420), EVENING("أذكار المساء", "المساء", 1080);
+    val key get() = name.lowercase(java.util.Locale.ROOT)
+    companion object { fun parse(key: String?) = entries.firstOrNull { it.key == key } }
+}
+
+@Entity(tableName="dhikr") data class Dhikr(@PrimaryKey val id: String, val category: String, val seq: Int, val text: String, val repeat: Int, val virtue: String, val note: String)
+@Entity(tableName="progress", primaryKeys=["id","day"]) data class Progress(val id: String, val day: String, val counted: Int)
+data class Item(@Embedded val dhikr: Dhikr, val counted: Int) {
+    val remaining get() = dhikr.repeat - counted
+}
+
+@Dao interface DhikrDao {
+    @Query("SELECT dhikr.*, MIN(dhikr.`repeat`, COALESCE(progress.counted, 0)) AS counted FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day ORDER BY dhikr.seq")
+    fun observe(day: String): Flow<List<Item>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun seed(items: List<Dhikr>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun start(row: Progress)
+    @Query("UPDATE progress SET counted = MIN(counted + 1, :target) WHERE id = :id AND day = :day") suspend fun tick(id: String, day: String, target: Int)
+    // Two statements in a transaction support Android 8's older SQLite, unlike ON CONFLICT DO UPDATE.
+    @Transaction suspend fun decrement(id: String, day: String, target: Int) { start(Progress(id, day, 0)); tick(id, day, target) }
+    @Query("DELETE FROM progress WHERE day = :day AND id IN (SELECT id FROM dhikr WHERE category = :category)") suspend fun reset(day: String, category: String)
+    @Query("SELECT COUNT(*) FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day WHERE category = :category AND COALESCE(progress.counted,0) < dhikr.`repeat`") suspend fun unfinished(day: String, category: String): Int
+    @Query("SELECT COUNT(*) FROM dhikr WHERE category = :category") suspend fun size(category: String): Int
+}
+@Database(entities=[Dhikr::class, Progress::class], version=1) abstract class SabahDb : RoomDatabase() { abstract fun dao(): DhikrDao }
+@Module @InstallIn(SingletonComponent::class) object StoreModule {
+    @Provides @Singleton fun db(@ApplicationContext c: Context): SabahDb = Room.databaseBuilder(c, SabahDb::class.java, "sabah.db").build()
+}
+
+class DayProvider(private val clock: Clock = Clock.systemUTC(), private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
+    fun now(): ZonedDateTime = ZonedDateTime.ofInstant(clock.instant(), zone())
+    fun today(): String = now().toLocalDate().toString()
+}
+private val Context.settingsData by preferencesDataStore("settings")
+
+data class Reminder(val enabled: Boolean, val minutes: Int)
+data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val theme: String = "system", val exact: Boolean = false,
+    val morning: Reminder = Reminder(false,420), val evening: Reminder = Reminder(false,1080)) {
+    fun reminder(g: Group) = if(g == Group.MORNING) morning else evening
+}
+@Singleton class Store @Inject constructor(@ApplicationContext private val context: Context, db: SabahDb) {
+    val dao = db.dao()
+    val local = DayProvider()
+    private val sync = kotlinx.coroutines.sync.Mutex()
+    private var initialized = false
+    val settings = context.settingsData.data.map { p ->
+        UserSettings(p[floatPreferencesKey("font")] ?: 1f, p[booleanPreferencesKey("haptic")] ?: true,
+            p[stringPreferencesKey("theme")] ?: "system", p[booleanPreferencesKey("exact")] ?: false,
+            reminder(p,Group.MORNING), reminder(p,Group.EVENING))
+    }
+    private fun reminder(p: Preferences,g: Group) = Reminder(p[booleanPreferencesKey("${g.key}_enabled")] ?: false, p[intPreferencesKey("${g.key}_minutes")] ?: g.defaultMinutes)
+    suspend fun setFont(v: Float) { context.settingsData.edit { it[floatPreferencesKey("font")] = v } }
+    suspend fun setHaptic(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("haptic")] = v } }
+    suspend fun setTheme(v: String) { context.settingsData.edit { it[stringPreferencesKey("theme")] = v } }
+    suspend fun setExact(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("exact")] = v } }
+    suspend fun setReminder(g: Group, enabled: Boolean? = null, minutes: Int? = null) {
+        context.settingsData.edit { p ->
+            enabled?.let { p[booleanPreferencesKey("${g.key}_enabled")] = it }
+            minutes?.let { p[intPreferencesKey("${g.key}_minutes")] = it }
+        }
+    }
+    suspend fun ensureSeed() {
+        sync.lock()
+        try {
+            if(initialized) return
+            if(context.settingsData.data.first()[intPreferencesKey("catalog_revision")] != 1) {
+                val arr = withContext(Dispatchers.IO) { JSONArray(context.assets.open("adhkar.json").bufferedReader().use { it.readText() }) }
+                val items = (0 until arr.length()).map { i ->
+                    val j = arr.getJSONObject(i)
+                    Dhikr(j.getString("id"), j.getString("category"), i, j.getString("text"), j.getInt("repeat"), j.getString("virtue"), j.optString("note"))
+                }
+                dao.seed(items)
+                context.settingsData.edit { it[intPreferencesKey("catalog_revision")] = 1 }
+            }
+            initialized = true
+        } finally { sync.unlock() }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel class SabahViewModel @Inject constructor(private val store: Store, val scheduler: ReminderScheduler): ViewModel() {
+    private val dates = MutableStateFlow(store.local.today())
+    val minute = MutableStateFlow(store.local.now().toLocalTime())
+    val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
+    val error = MutableStateFlow(false)
+    val rows = flow {
+        try { store.ensureSeed() } catch (e: Exception) { if (e is CancellationException) throw e; error.value = true; return@flow }
+        emitAll(dates.flatMapLatest(store.dao::observe))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    init { viewModelScope.launch { while(isActive) { refresh(); delay(1000L * (60 - store.local.now().second)) } } }
+    fun refresh() { dates.value = store.local.today(); minute.value = store.local.now().toLocalTime() }
+    fun tap(i: Item) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.decrement(i.dhikr.id,day,i.dhikr.repeat) }
+    fun reset(g: Group) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.reset(day,g.key) }
+    fun font(v: Float) = viewModelScope.launch { store.setFont(v) }
+    fun haptic(v: Boolean) = viewModelScope.launch { store.setHaptic(v) }
+    fun theme(v: String) = viewModelScope.launch { store.setTheme(v) }
+    fun exact(v: Boolean) = viewModelScope.launch { store.setExact(v); scheduler.all() }
+    fun reminder(g: Group, enabled: Boolean? = null, time: Int? = null) = viewModelScope.launch { store.setReminder(g,enabled,time); scheduler.schedule(g) }
+}

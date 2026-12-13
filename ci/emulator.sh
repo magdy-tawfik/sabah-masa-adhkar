@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -eu
+PKG=com.magdytawfik.sabahmasa
+mkdir -p evidence
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am start -W -n "$PKG/.MainActivity" | tee evidence/startup.txt
+adb shell am force-stop "$PKG"
+adb shell am instrument -w "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tee evidence/instrumentation.txt
+for shot in 01-home 02-reading 03-complete 04-settings-dark; do
+  adb exec-out run-as "$PKG" cat "files/$shot.png" > "evidence/$shot.png"
+  test -s "evidence/$shot.png" || rm "evidence/$shot.png"
+done
+adb logcat -d -s AndroidRuntime > evidence/runtime.txt
+grep -Eq 'OK \([0-9]+ test' evidence/instrumentation.txt
