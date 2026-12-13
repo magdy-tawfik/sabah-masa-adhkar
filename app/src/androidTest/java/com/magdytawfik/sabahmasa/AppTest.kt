@@ -31,13 +31,16 @@ class AppTest {
         bmp.recycle()
     }
     private fun shell(cmd: String) { ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)).use { it.readBytes() } }
+    private fun remaining2() {
+        ui.waitUntil(10000) { ui.onAllNodes(hasTestTag("count-m3") and hasText("المتبقّي ٢",substring=true)).fetchSemanticsNodes().isNotEmpty() }
+    }
     @Test fun fullDailyJourney() {
         seen("morning"); q("morning").assertIsDisplayed(); shot("01-home"); press("morning"); seen("dhikr-text"); shot("02-reading")
         assertTrue(q("dhikr-text").fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
-        q("virtue").performScrollTo(); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
-        press("dhikr-text"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
-        press("count-m3"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
-        ui.activityRule.scenario.recreate(); seen("dhikr-text"); ui.onNodeWithText("اضغط للعدّ   •   المتبقّي ٢").assertExists()
+        q("session").performScrollToNode(hasTestTag("virtue")); press("virtue"); ui.onAllNodes(hasText("المصدر",substring=true)).assertCountEquals(0); press("close-virtue")
+        press("count-m2"); seen("count-m3"); q("session").performScrollToIndex(0); press("item-m2"); press("fold"); q("session").performScrollToIndex(1)
+        press("count-m3"); remaining2()
+        ui.activityRule.scenario.recreate(); seen("dhikr-text"); remaining2()
         press("reset"); press("cancel-reset"); seen("dhikr-text"); press("reset"); press("confirm-reset"); seen("count-m2")
         shell("cmd connectivity airplane-mode enable")
         val c=InstrumentationRegistry.getInstrumentation().targetContext

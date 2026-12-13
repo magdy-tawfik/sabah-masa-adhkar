@@ -3,6 +3,8 @@ set -eu
 set -o pipefail
 PKG=com.magdytawfik.sabahmasa
 mkdir -p evidence
+adb shell wm size 540x1120
+adb shell wm density 280
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0

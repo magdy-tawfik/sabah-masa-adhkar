@@ -46,6 +46,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +73,7 @@ private val light = lightColorScheme(primary=Color(0xFF4E6B3A),onPrimary=Color.W
 private val dark = darkColorScheme(primary=Color(0xFFB8D49D),onPrimary=Color(0xFF243A19),primaryContainer=Color(0xFF374C29),onPrimaryContainer=Color(0xFFE0F1CC),background=Color(0xFF171D14),onBackground=Color(0xFFE9EEE2),surface=Color(0xFF21291C),onSurface=Color(0xFFE9EEE2),surfaceVariant=Color(0xFF303C29),onSurfaceVariant=Color(0xFFD1DCC6),outline=Color(0xFF9BA88D),outlineVariant=Color(0xFF414F38))
 private val uiFont = FontFamily(Font(R.font.noto_arabic, FontWeight.Normal))
 private val readingFont = FontFamily(Font(R.font.amiri))
+private val quranFont = FontFamily(Font(R.font.amiri_quran))
 private val corners = RoundedCornerShape(16.dp)
 private val arabic = Locale.forLanguageTag("ar-EG")
 internal fun ar(v: Int) = v.toString().map { if(it in '0'..'9') '٠'+(it-'0') else it }.joinToString("")
@@ -292,8 +297,34 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     }
 }
 
+private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
+
 @Composable private fun ArabicDhikr(text:String,scale:Float) {
-    Text(text,Modifier.fillMaxWidth().padding(vertical=3.dp),fontFamily=readingFont,fontSize=(26*scale).sp,lineHeight=(40*scale).sp,textAlign=TextAlign.Start,color=MaterialTheme.colorScheme.onSurface)
+    val matches=remember(text){verseBlocks.findAll(text).toList()}
+    if(matches.isEmpty()) {
+        ReadingParagraph(text,scale,false)
+    } else Column(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        var start=0
+        matches.forEach { match ->
+            val intro=text.substring(start,match.range.first).trim()
+            if(intro.isNotEmpty()) ReadingParagraph(intro,scale,false,25)
+            // Keep the original brackets in the reviewed source. Set each verse on its own
+            // RTL block, so an opening bracket never floats beside the preceding invocation.
+            ReadingParagraph(match.groupValues[1].trim(),scale,true)
+            start=match.range.last+1
+        }
+    }
+}
+
+@Composable private fun ReadingParagraph(text:String, scale:Float, quran:Boolean, base:Int=26) {
+    val style=MaterialTheme.typography.bodyLarge.copy(
+        fontFamily=if(quran) quranFont else readingFont,
+        fontSize=(base*scale).sp,lineHeight=((if(quran) 52 else 43)*scale).sp,
+        color=MaterialTheme.colorScheme.onSurface, textAlign=TextAlign.Right, textDirection=TextDirection.Rtl,
+        lineBreak=LineBreak.Simple, hyphens=Hyphens.None,
+        platformStyle=PlatformTextStyle(includeFontPadding=true)
+    )
+    Text(text,Modifier.fillMaxWidth(),style=style)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
