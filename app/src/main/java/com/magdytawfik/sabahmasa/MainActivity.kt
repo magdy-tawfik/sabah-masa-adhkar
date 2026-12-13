@@ -261,7 +261,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
                                 ArabicDhikr(item.dhikr.text,settings.font)
                             } else ArabicDhikr(item.dhikr.text,settings.font)
                             if(item.dhikr.note.isNotEmpty()) Text(item.dhikr.note,style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
-                            if(item.dhikr.virtue.isNotEmpty()) TextButton({virtueId=item.dhikr.id},Modifier.testTag("virtue")) { Text("الفضل") }
+                            if(item.dhikr.virtue.isNotBlank()) OutlinedButton({virtueId=item.dhikr.id},Modifier.testTag("virtue")) { Text("عرض الفضل") }
                             if(ready && !current) CountButton(item,tap)
                             if(!ready) Text("تمّ",style=MaterialTheme.typography.labelLarge,color=cs.primary)
                         } else {
@@ -282,7 +282,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
         }
     }
     if(reset) AlertDialog(onDismissRequest={reset=false},title={Text("إعادة ضبط ورد ${group.arabic}؟")},text={Text("سيبدأ هذا الورد من جديد اليوم فقط.")},confirmButton={TextButton({vm.reset(group); reset=false; review=false; manualOpen=null},Modifier.testTag("confirm-reset")){Text("إعادة الضبط")}},dismissButton={TextButton({reset=false},Modifier.testTag("cancel-reset")){Text("إلغاء")}})
-    list.firstOrNull { it.dhikr.id==virtueId }?.let { item -> ModalBottomSheet(onDismissRequest={virtueId=null}) {
+    list.firstOrNull { it.dhikr.id==virtueId && it.dhikr.virtue.isNotBlank() }?.let { item -> ModalBottomSheet(onDismissRequest={virtueId=null}) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=28.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text("الفضل",style=MaterialTheme.typography.titleLarge)
             Text(item.dhikr.virtue,style=MaterialTheme.typography.bodyLarge)
