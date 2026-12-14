@@ -40,14 +40,21 @@ private fun scheduler(c: Context) = EntryPointAccessors.fromApplication(c.applic
     private fun workName(g: Group) = "adhkar_${g.key}"
     private fun alarmToken(g: Group, day: String = "") = PendingIntent.getBroadcast(context, id(g), Intent(context, AlarmReceiver::class.java).putExtra(GROUP_KEY,g.key).putExtra(DATE_KEY,day), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     suspend fun all() { Group.entries.forEach { schedule(it) } }
-    suspend fun schedule(g: Group, continuation: Boolean = false) {
+    suspend fun schedule(g: Group, continuation: Boolean = false, skipToday:Boolean=false) {
         val cfg = store.settings.first()
         val reminder = cfg.reminder(g)
         val manager = WorkManager.getInstance(context)
         alarms.cancel(alarmToken(g))
         if (!reminder.enabled) { manager.cancelUniqueWork(workName(g)); notifications.cancel(id(g)); return }
         val now = store.local.now()
-        val at = nextReminder(now, reminder.minutes)
+        val day=now.toLocalDate()
+        val targetStart=if(skipToday) day.plusDays(1).atStartOfDay(now.zone).minusNanos(1) else now
+        val minutes=if(reminder.kind=="habit") habitReminder(store.dao.habit(g.key,day.minusDays(13).toString(),day.toString()),reminder.minutes) else reminder.minutes
+        val prayer=if(reminder.kind=="prayer") {
+            val first=prayerReminder(g,targetStart.toLocalDate(),now.zone)
+            if(first!=null && first.isAfter(targetStart)) first else prayerReminder(g,targetStart.toLocalDate().plusDays(1),now.zone)
+        } else null
+        val at=prayer ?: nextReminder(targetStart,minutes)
         if(cfg.exact && canExact()) {
             try {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), alarmToken(g, at.toLocalDate().toString()))

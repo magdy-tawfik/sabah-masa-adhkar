@@ -65,13 +65,14 @@ internal val amiriBold = FontFamily(Font(R.font.amiri_bold, FontWeight.Bold))
     }
 }
 
-@Composable internal fun OilCounter(item:Item, tap:()->Unit, compact:Boolean=false) {
+@Composable internal fun OilCounter(item:Item, tap:()->Unit, compact:Boolean=false,sessionPulse:Int?=null,slow:Boolean=false) {
     val cs=MaterialTheme.colorScheme
     val progress=remember { Animatable(1f) }
     var pulses by remember { mutableIntStateOf(0) }
-    LaunchedEffect(pulses) { if(pulses>0) { progress.snapTo(0f); progress.animateTo(1f,tween(300,easing=LinearOutSlowInEasing)) } }
+    val version=sessionPulse ?: pulses
+    LaunchedEffect(version,item.dhikr.id) { if(version>0) { progress.snapTo(0f); progress.animateTo(1f,tween(if(slow) 780 else 300,easing=LinearOutSlowInEasing)) } else progress.snapTo(1f) }
     val number=item.remaining
-    val action={ pulses++; tap() }
+    val action={ if(sessionPulse==null) pulses++; tap() }
     Box(Modifier.fillMaxWidth().height(if(compact) 88.dp else 105.dp).clip(CircleShape).background(cs.surfaceContainerLow)
         .clickable(onClickLabel="العدّ",role=Role.Button,onClick=action)
         .semantics { liveRegion=LiveRegionMode.Polite; stateDescription="المتبقي ${ar(number)}" }.testTag("count-${item.dhikr.id}"),

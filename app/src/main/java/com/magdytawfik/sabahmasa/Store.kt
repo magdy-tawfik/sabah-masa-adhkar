@@ -35,9 +35,14 @@ data class Item(@Embedded val dhikr: Dhikr, val counted: Int) {
     val remaining get() = dhikr.repeat - counted
 }
 
+@Entity(tableName="habit",primaryKeys=["category","day"]) data class Habit(val category:String,val day:String,val minute:Int)
+
 data class HistoryRow(val day:String,val completed:Int,val total:Int)
 
 @Dao interface DhikrDao {
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun recordHabit(value:Habit)
+    @Query("SELECT minute FROM habit WHERE category=:category AND day >= :from AND day <= :today ORDER BY day") suspend fun habit(category:String,from:String,today:String):List<Int>
+    @Query("DELETE FROM habit WHERE day < :before") suspend fun trimHabit(before:String)
     @Query("SELECT progress.day AS day, SUM(CASE WHEN progress.counted >= dhikr.`repeat` THEN 1 ELSE 0 END) AS completed, (SELECT COUNT(*) FROM dhikr) AS total FROM progress JOIN dhikr ON progress.id=dhikr.id GROUP BY progress.day") fun history(): Flow<List<HistoryRow>>
     @Query("SELECT dhikr.*, MIN(dhikr.`repeat`, COALESCE(progress.counted, 0)) AS counted FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day ORDER BY dhikr.seq")
     fun observe(day: String): Flow<List<Item>>
@@ -53,9 +58,12 @@ data class HistoryRow(val day:String,val completed:Int,val total:Int)
     @Query("SELECT COUNT(*) FROM dhikr LEFT JOIN progress ON dhikr.id = progress.id AND progress.day = :day WHERE category = :category AND COALESCE(progress.counted,0) < dhikr.`repeat`") suspend fun unfinished(day: String, category: String): Int
     @Query("SELECT COUNT(*) FROM dhikr WHERE category = :category") suspend fun size(category: String): Int
 }
-@Database(entities=[Dhikr::class, Progress::class], version=1) abstract class SabahDb : RoomDatabase() { abstract fun dao(): DhikrDao }
+@Database(entities=[Dhikr::class, Progress::class, Habit::class], version=2) abstract class SabahDb : RoomDatabase() { abstract fun dao(): DhikrDao }
 @Module @InstallIn(SingletonComponent::class) object StoreModule {
-    @Provides @Singleton fun db(@ApplicationContext c: Context): SabahDb = Room.databaseBuilder(c, SabahDb::class.java, "sabah.db").build()
+    private val migration=object: androidx.room.migration.Migration(1,2) {
+        override fun migrate(db:androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("CREATE TABLE IF NOT EXISTS habit (category TEXT NOT NULL, day TEXT NOT NULL, minute INTEGER NOT NULL, PRIMARY KEY(category,day))") }
+    }
+    @Provides @Singleton fun db(@ApplicationContext c: Context): SabahDb = Room.databaseBuilder(c, SabahDb::class.java, "sabah.db").addMigrations(migration).build()
 }
 
 class DayProvider(private val clock: Clock = Clock.systemUTC(), private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
@@ -64,7 +72,7 @@ class DayProvider(private val clock: Clock = Clock.systemUTC(), private val zone
 }
 private val Context.settingsData by preferencesDataStore("settings")
 
-data class Reminder(val enabled: Boolean, val minutes: Int)
+data class Reminder(val enabled: Boolean, val minutes: Int, val kind:String="clock")
 data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val theme: String = "system", val exact: Boolean = false,
     val morning: Reminder = Reminder(false,420), val evening: Reminder = Reminder(false,1080), val dynamicColor:Boolean = false) {
     fun reminder(g: Group) = if(g == Group.MORNING) morning else evening
@@ -79,7 +87,7 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
             p[stringPreferencesKey("theme")] ?: "system", p[booleanPreferencesKey("exact")] ?: false,
             reminder(p,Group.MORNING), reminder(p,Group.EVENING),p[booleanPreferencesKey("dynamic_color")] ?: false)
     }
-    private fun reminder(p: Preferences,g: Group) = Reminder(p[booleanPreferencesKey("${g.key}_enabled")] ?: false, p[intPreferencesKey("${g.key}_minutes")] ?: g.defaultMinutes)
+    private fun reminder(p: Preferences,g: Group) = Reminder(p[booleanPreferencesKey("${g.key}_enabled")] ?: false, p[intPreferencesKey("${g.key}_minutes")] ?: g.defaultMinutes,p[stringPreferencesKey("${g.key}_kind")] ?: "clock")
     val resumeGroup = context.settingsData.data.map { Group.parse(it[stringPreferencesKey("resume_group")]) }
     suspend fun saveResume(g: Group?) { context.settingsData.edit { p ->
         if(g==null) p.remove(stringPreferencesKey("resume_group")) else p[stringPreferencesKey("resume_group")]=g.key
@@ -89,10 +97,11 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
     suspend fun setHaptic(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("haptic")] = v } }
     suspend fun setTheme(v: String) { context.settingsData.edit { it[stringPreferencesKey("theme")] = v } }
     suspend fun setExact(v: Boolean) { context.settingsData.edit { it[booleanPreferencesKey("exact")] = v } }
-    suspend fun setReminder(g: Group, enabled: Boolean? = null, minutes: Int? = null) {
+    suspend fun setReminder(g: Group, enabled: Boolean? = null, minutes: Int? = null, kind:String?=null) {
         context.settingsData.edit { p ->
             enabled?.let { p[booleanPreferencesKey("${g.key}_enabled")] = it }
             minutes?.let { p[intPreferencesKey("${g.key}_minutes")] = it }
+            kind?.let { p[stringPreferencesKey("${g.key}_kind")] = it }
         }
     }
     suspend fun ensureSeed() {
@@ -129,19 +138,25 @@ data class UserSettings(val font: Float = 1f, val haptic: Boolean = true, val th
     suspend fun previousGroup() = store.resumeGroup.first()
     fun rememberSession(g: Group?) = viewModelScope.launch { store.saveResume(g) }
     fun tap(i: Item) = viewModelScope.launch {
-        val day = store.local.today()
+        val now=store.local.now()
+        val day=now.toLocalDate().toString()
         refresh()
         val count=store.dao.decrement(i.dhikr.id,day,i.dhikr.repeat) ?: return@launch
         if(settings.value.haptic) feedback.play(pulseFor(count,i.dhikr.repeat))
         if(count==i.dhikr.repeat) Group.parse(i.dhikr.category)?.let { g ->
-            if(store.dao.unfinished(day,g.key)==0) scheduler.clearNotification(g)
+            if(store.dao.unfinished(day,g.key)==0) {
+                scheduler.clearNotification(g)
+                store.dao.recordHabit(Habit(g.key,day,now.hour*60+now.minute))
+                store.dao.trimHabit(now.toLocalDate().minusDays(13).toString())
+                if(settings.value.reminder(g).enabled) scheduler.schedule(g,skipToday=true)
+            }
         }
     }
-    fun reset(g: Group) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.reset(day,g.key) }
+    fun reset(g: Group) = viewModelScope.launch { val day = store.local.today(); refresh(); store.dao.reset(day,g.key); scheduler.schedule(g) }
     fun dynamicColor(v:Boolean) = viewModelScope.launch { store.setDynamicColor(v) }
     fun font(v: Float) = viewModelScope.launch { store.setFont(v) }
     fun haptic(v: Boolean) = viewModelScope.launch { store.setHaptic(v) }
     fun theme(v: String) = viewModelScope.launch { store.setTheme(v) }
     fun exact(v: Boolean) = viewModelScope.launch { store.setExact(v); scheduler.all() }
-    fun reminder(g: Group, enabled: Boolean? = null, time: Int? = null) = viewModelScope.launch { store.setReminder(g,enabled,time); scheduler.schedule(g) }
+    fun reminder(g: Group, enabled: Boolean? = null, time: Int? = null,kind:String?=null) = viewModelScope.launch { store.setReminder(g,enabled,time,kind); scheduler.schedule(g) }
 }

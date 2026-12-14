@@ -24,3 +24,27 @@ class TimeTest {
     }
     @Test fun countsAreNotNegative() { assertEquals(0,Item(Dhikr("1","morning",1,"",3,"",""),3).remaining) }
 }
+
+class OfflineTimingTest {
+    @org.junit.Test fun fastGapsReachAndLeaveSlowPulse() {
+        org.junit.Assert.assertEquals(1,nextFastRun(0,160))
+        org.junit.Assert.assertEquals(2,nextFastRun(1,180))
+        org.junit.Assert.assertEquals(0,nextFastRun(2,181))
+    }
+    @org.junit.Test fun habitFallbackAndOffset() {
+        org.junit.Assert.assertEquals(420,habitReminder(listOf(415,425),420))
+        org.junit.Assert.assertEquals(407,habitReminder(listOf(400,415,420,470),420))
+        org.junit.Assert.assertEquals(0,habitReminder(listOf(0,2,8),420))
+    }
+    @org.junit.Test fun cairoOffsetsAndDarkBoundary() {
+        val zone=java.time.ZoneId.of("Africa/Cairo")
+        val date=java.time.LocalDate.of(2026,12,13)
+        val p=cairoPrayers(date,zone)!!
+        org.junit.Assert.assertEquals(p.fajr.toInstant().plusSeconds(600),prayerReminder(Group.MORNING,date,zone)!!.toInstant())
+        org.junit.Assert.assertEquals(p.asr.toInstant().plusSeconds(600),prayerReminder(Group.EVENING,date,zone)!!.toInstant())
+        val sunset=p.maghrib.toInstant().atZone(zone)
+        org.junit.Assert.assertEquals(false,afterSunset(sunset.minusSeconds(1)))
+        org.junit.Assert.assertEquals(true,afterSunset(sunset))
+        org.junit.Assert.assertNull(prayerReminder(Group.MORNING,date,java.time.ZoneOffset.UTC))
+    }
+}

@@ -57,10 +57,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.batoulapps.adhan.CalculationMethod
-import com.batoulapps.adhan.Coordinates
-import com.batoulapps.adhan.PrayerTimes
-import com.batoulapps.adhan.data.DateComponents
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.*
@@ -79,8 +75,7 @@ internal fun ar(v: Int) = v.toString().map { if(it in '0'..'9') '٠'+(it-'0') el
 private fun clockText(min: Int) = "${ar(min/60).padStart(2,'٠')}:${ar(min%60).padStart(2,'٠')}"
 
 private fun activeWindow(now: ZonedDateTime): Group? {
-    if (now.zone.id != "Africa/Cairo") return null
-    val p = PrayerTimes(Coordinates(30.0444,31.2357),DateComponents(now.year,now.monthValue,now.dayOfMonth),CalculationMethod.EGYPTIAN.parameters)
+    val p = cairoPrayers(now.toLocalDate(), now.zone) ?: return null
     val i = now.toInstant()
     return when { p.fajr != null && p.dhuhr != null && !i.isBefore(p.fajr.toInstant()) && i.isBefore(p.dhuhr.toInstant()) -> Group.MORNING
         p.asr != null && p.isha != null && !i.isBefore(p.asr.toInstant()) && i.isBefore(p.isha.toInstant()) -> Group.EVENING
@@ -113,7 +108,9 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     val open by pending.collectAsStateWithLifecycle()
     val c = LocalContext.current as MainActivity
     val nav=rememberNavController()
-    val darkMode=when(settings.theme){ "light"->false; "dark"->true; else->isSystemInDarkTheme() }
+    val systemDark=isSystemInDarkTheme()
+    val solarDark=remember(minute){afterSunset(ZonedDateTime.now())}
+    val darkMode=when(settings.theme){ "light"->false; "dark"->true; "sunset"->solarDark ?: systemDark; else->systemDark }
     SideEffect { c.bars(darkMode) }
     var resumeChecked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(open,rows.isNotEmpty()) {
@@ -208,7 +205,25 @@ private fun activeWindow(now: ZonedDateTime): Group? {
     val state=rememberLazyListState()
     val active=list.indexOfFirst { it.remaining>0 }
     val completed=list.isNotEmpty()&&active<0
-    val tapItem:(Item)->Unit = { item -> vm.tap(item) }
+    var lastTap by remember(group,active) { mutableLongStateOf(0) }
+    var fastRun by remember(group,active) { mutableIntStateOf(0) }
+    var pulses by remember(group,active) { mutableIntStateOf(0) }
+    var slowed by remember(group,active) { mutableStateOf(false) }
+    var lastPulse by remember(group,active) { mutableLongStateOf(0) }
+    val tapItem:(Item)->Unit = { item ->
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(item.dhikr.id==list.getOrNull(active)?.dhikr?.id) {
+            fastRun=nextFastRun(fastRun,now-lastTap)
+            lastTap=now
+            val slow=fastRun>=2
+            if(!slow || !slowed || now-lastPulse>=800) {
+                slowed=slow
+                pulses++
+                lastPulse=now
+            }
+        }
+        vm.tap(item)
+    }
     var review by rememberSaveable { mutableStateOf(false) }
     var reset by rememberSaveable { mutableStateOf(false) }
     var manualOpen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -272,7 +287,7 @@ private fun activeWindow(now: ZonedDateTime): Group? {
           }
           list.getOrNull(active)?.let { running ->
             Surface(color=cs.background,shadowElevation=0.dp) {
-              Box(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=9.dp)) { OilCounter(running,{tapItem(running)}) }
+              Box(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=9.dp)) { OilCounter(running,{tapItem(running)},sessionPulse=pulses,slow=slowed) }
             }
           }
         }
@@ -358,6 +373,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
                         FilterChip(settings.theme==key,{vm.theme(key)},{Text(label,textAlign=TextAlign.Center)},modifier=Modifier.weight(1f).testTag("theme-$key"),shape=tagCorners,colors=FilterChipDefaults.filterChipColors(selectedContainerColor=cs.primaryContainer,selectedLabelColor=cs.onPrimaryContainer))
                     }
                 }
+                if(ZoneId.systemDefault().id=="Africa/Cairo") FilterChip(settings.theme=="sunset",{vm.theme(if(settings.theme=="sunset") "system" else "sunset")},{Text("داكن بعد الغروب (القاهرة)")},modifier=Modifier.fillMaxWidth().testTag("theme-sunset"),shape=tagCorners)
                 if(Build.VERSION.SDK_INT>=31) ToggleRow("ألوان خلفية الهاتف",settings.dynamicColor,"dynamic-color",vm::dynamicColor)
             }
             SettingSection("التذكيرات") {
@@ -368,7 +384,13 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
                             pendingGroup=group; allow.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else vm.reminder(group,enabled=value)
                     }
-                    OutlinedButton({pick=group},Modifier.fillMaxWidth().testTag("time-${group.key}")) { Text("وقت ${group.arabic}   ${clockText(reminder.minutes)}") }
+                    if(reminder.enabled) {
+                        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            FilterChip(reminder.kind=="habit",{vm.reminder(group,kind=if(reminder.kind=="habit") "clock" else "habit")},{Text("قبل موعدك المعتاد بـ١٠ دقائق")},modifier=Modifier.fillMaxWidth().testTag("habit-${group.key}"),shape=tagCorners)
+                            if(ZoneId.systemDefault().id=="Africa/Cairo") FilterChip(reminder.kind=="prayer",{vm.reminder(group,kind=if(reminder.kind=="prayer") "clock" else "prayer")},{Text(if(group==Group.MORNING) "بعد الفجر بـ١٠ دقائق (القاهرة)" else "بعد العصر بـ١٠ دقائق (القاهرة)")},modifier=Modifier.fillMaxWidth().testTag("prayer-${group.key}"),shape=tagCorners)
+                        }
+                    }
+                    OutlinedButton({pick=group},Modifier.fillMaxWidth().testTag("time-${group.key}")) { Text("${if(reminder.kind=="clock") "وقت" else "الوقت البديل لـ"} ${group.arabic}   ${clockText(reminder.minutes)}") }
                 }
                 HorizontalDivider(Modifier.padding(vertical=4.dp),color=cs.outlineVariant)
                 ToggleRow("في الوقت بالضبط",settings.exact&&canExact,"exact") { value ->
@@ -376,6 +398,7 @@ private val verseBlocks = Regex("﴿([^﴿﴾]+)﴾")
                         exactAccess.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:${context.packageName}")))
                     } else vm.exact(value)
                 }
+                Text("يحتاج التذكير حسب عادتك إلى ٣ أيام قراءة على الأقل خلال آخر ١٤ يومًا. تُحفظ الأوقات على هاتفك فقط.",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
                 Text("قد يتأخر التذكير العادي عند توفير البطارية. لو أتممت الورد، لن يصلك تذكيره في ذلك اليوم.",style=MaterialTheme.typography.bodySmall,color=cs.onSurfaceVariant)
             }
             Spacer(Modifier.height(12.dp))
